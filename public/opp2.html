@@ -168,6 +168,14 @@
                 style="width:100%;font-size:.78rem;background:var(--clr-surface);color:var(--clr-danger-text);border:1px solid var(--clr-danger-border);padding:.3rem;border-radius:4px;cursor:pointer"
                 x-text="'↩ Undo last bulk assign (' + lastBulkSlotIds.length + ' slots)'">
         </button>
+        <template x-for="s in flightDelaySuggestions" :key="s.key">
+          <div style="font-size:.78rem;padding:.4rem .5rem;background:var(--clr-warn-bg);border:1px solid var(--clr-warn-border);border-radius:4px;color:var(--clr-warn-text)">
+            <div x-text="s.text"></div>
+            <div x-show="s.refereeNote" x-text="s.refereeNote" style="margin-top:.2rem"></div>
+            <button @click="applyFlightSuggestion(s)" x-text="s.action"
+                    style="width:100%;margin-top:.3rem;font-size:.75rem;padding:.25rem;background:var(--clr-surface);color:var(--clr-warn-text);border:1px solid var(--clr-warn-border);border-radius:4px;cursor:pointer"></button>
+          </div>
+        </template>
         <button x-show="confirmedByeSlotCount > 0" @click="removeConfirmedByes()"
                 style="width:100%;font-size:.78rem;background:var(--clr-surface);color:var(--clr-info-text);border:1px solid var(--clr-info-border);padding:.3rem;border-radius:4px;cursor:pointer"
                 x-text="'✂ Remove ' + confirmedByeSlotCount + ' confirmed bye' + (confirmedByeSlotCount !== 1 ? 's' : '') + ' (shift up)'">
@@ -717,7 +725,11 @@
            Round-robins across the selected pistes instead of silently
            dropping the excess — see opp2-bulk-assign.js's bulkPreview/
            bulkDePreview. Shown whenever that takes more than one pass. -->
-      <div x-show="(bulkModal.type === 'pools' || bulkModal.type === 'de') && bulkReadyToSubmit && bulkWaveCount > 1"
+      <div x-show="bulkFlightOverflow"
+           style="margin-bottom:.6rem;padding:.5rem .75rem;background:var(--clr-warn-bg);border:1px solid var(--clr-warn-border);border-radius:6px;font-size:.83rem;color:var(--clr-warn-text)">
+        ⚠ A planned flight has more pools than the pistes selected, so its pools can't all start together. Select more pistes or replan the flights.
+      </div>
+      <div x-show="(bulkModal.type === 'pools' || bulkModal.type === 'de') && bulkReadyToSubmit && bulkWaveCount > 1 && !(bulkModal.type === 'pools' && bulkFlightPools)"
            style="margin-bottom:.6rem;padding:.5rem .75rem;background:var(--clr-warn-bg);border:1px solid var(--clr-warn-border);border-radius:6px;font-size:.83rem;color:var(--clr-warn-text)">
         ⚠ Only <span x-text="bulkModal.selectedPisteIds.length"></span> piste(s) selected for
         <span x-text="bulkModal.type==='pools' ? bulkPreview.length+' pools' : bulkDePreview.length+' bouts'"></span>
@@ -733,11 +745,11 @@
           <span style="font-weight:400;color:var(--clr-text-muted);font-size:.78rem" x-text="' — ' + bulkPreview.length + ' pools'"></span>
         </div>
         <table class="bulk-table">
-          <thead><tr><th>Round</th><th>Pool</th><th>Bouts</th><th></th><th>Piste</th><th>Start</th><th>Status</th></tr></thead>
+          <thead><tr><th x-text="bulkFlightPools ? 'Flight' : 'Round'"></th><th>Pool</th><th>Bouts</th><th></th><th>Piste</th><th>Start</th><th>Status</th></tr></thead>
           <tbody>
             <template x-for="row in bulkPreview" :key="row.pool.id">
               <tr :class="row.conflict ? 'bulk-row-conflict' : ''">
-                <td x-text="row.wave + 1" style="color:var(--clr-text-muted);width:2rem"></td>
+                <td x-text="row.pool.flight ?? (row.wave + 1)" style="color:var(--clr-text-muted);width:2rem"></td>
                 <td x-text="row.pool.competition_name + ' — Pool ' + row.pool.pool_number"></td>
                 <td x-text="row.pool.bouts_total + ' bouts'"></td>
                 <td style="color:var(--clr-text-muted)">→</td>
@@ -993,6 +1005,7 @@
 <script src="/js/opp2-schedule-ops.js"></script>
 <script src="/js/opp2-bulk-assign.js"></script>
 <script src="/js/opp2-referee-schedule.js"></script>
+<script src="/js/opp2-flight-delays.js"></script>
 <script>
 // app() merges the mixins above into one Alpine component. A naive
 // {...a, ...b} spread would silently flatten every `get xxx()` computed
@@ -1023,6 +1036,7 @@ function app() {
     opp2ScheduleOps(),
     opp2BulkAssign(),
     opp2RefereeSchedule(),
+    opp2FlightDelays(),
   );
 }
 </script>

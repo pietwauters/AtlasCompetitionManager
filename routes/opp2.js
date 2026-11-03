@@ -154,6 +154,16 @@ router.post('/pipeline/strip/:stripId/reorder', (req, res) => {
 // new piste seeded with the current record/fencers/match/score/clock/uw2f,
 // or a connected apparatus/scoresheet on either piste is left showing stale
 // or missing state.
+router.post('/pipeline/slots/swap', (req, res) => {
+  const { slot_a, slot_b } = req.body;
+  if (!slot_a || !slot_b) return res.status(400).json({ error: 'slot_a and slot_b required' });
+  try {
+    res.json(Pipeline.swapPoolSlots(slot_a, slot_b));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
 router.post('/pipeline/slots/:id/move-strip', (req, res) => {
   const { strip_id } = req.body;
   if (!strip_id) return res.status(400).json({ error: 'strip_id required' });

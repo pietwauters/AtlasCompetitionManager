@@ -59,6 +59,10 @@
               title="Draw referees for every pool from the competition's roster, avoiding a nationality/club conflict where possible (FIE t.50.1-2)">
         ⚡ Auto-assign referees
       </button>
+      <button x-show="pools.length>0" @click="openFlights()"
+              title="Decide which pools start together and check that referees can be assigned flight by flight">
+        ✈ Plan flights
+      </button>
       <button x-show="phase?.status==='finished'"
               style="background:var(--clr-warn-bg);color:var(--clr-warn-text);border-color:var(--clr-warn-border)"
               @click="reopenPhase()">↩ Reopen round</button>
@@ -91,11 +95,20 @@
     </div>
   </div>
 
+  <div class="card" x-show="phase?.status==='active' && pools.length>0 && pools.some(p=>p.flight==null)"
+       style="background:var(--clr-info-bg);border:1px solid var(--clr-info-border);color:var(--clr-info-text);font-size:.9rem">
+    Flights are not planned yet. Plan them before publishing the schedule, so any referee problem can still be fixed by moving pools between flights.
+    <button @click="openFlights()" style="margin-left:.5rem;font-size:.82rem">✈ Plan flights</button>
+  </div>
+
   <!-- Pool cards -->
   <div class="pool-grid">
     <template x-for="pool in pools" :key="pool.id">
       <div class="pool-card" :class="pool.status">
-        <h3 x-text="'Pool ' + pool.pool_number"></h3>
+        <h3>
+          <span x-text="'Pool ' + pool.pool_number"></span>
+          <span x-show="pool.flight" class="badge" x-text="'Flight ' + pool.flight"></span>
+        </h3>
         <div class="pool-meta">
           <span x-show="pool.strip_name">📍 <span x-text="pool.strip_name"></span></span>
           <span x-show="!pool.strip_name" style="color:var(--clr-text-muted)">No strip assigned</span>
@@ -148,10 +161,29 @@
   <div class="modal-backdrop" x-show="assignResultOpen" @click.self="assignResultOpen=false">
     <div class="modal-box" style="width:min(560px,94vw)">
       <h3 style="margin:0 0 1rem">Auto-assign referees — result</h3>
+      <template x-if="assignResult && !assignResult.flights_planned">
+        <p style="font-size:.85rem;margin:0 0 .75rem;padding:.4rem .6rem;background:var(--clr-info-bg);border:1px solid var(--clr-info-border);border-radius:5px;color:var(--clr-info-text)">
+          Flights are not planned, so all pools were treated as fencing at the same time and each referee got only one pool. Plan flights so referees can work in several of them.
+        </p>
+      </template>
+      <template x-if="assignResult?.flights?.length>1">
+        <table style="font-size:.85rem;margin:0 0 .75rem">
+          <thead><tr><th>Flight</th><th>Pools</th><th>Referees available</th><th>Assigned</th><th>With conflict</th><th>No referee</th></tr></thead>
+          <tbody>
+            <template x-for="f in assignResult.flights" :key="f.flight">
+              <tr><td x-text="f.flight"></td><td x-text="f.pools"></td><td x-text="f.referees_available"></td><td x-text="f.assigned"></td><td x-text="f.conflicted"></td><td x-text="f.unassigned"></td></tr>
+            </template>
+          </tbody>
+        </table>
+      </template>
+      <p x-show="assignResult?.kept_started>0 || assignResult?.used_check_ins" style="font-size:.85rem;margin:0 0 .5rem;color:var(--clr-text-muted)">
+        <span x-show="assignResult?.kept_started>0"><span x-text="assignResult?.kept_started"></span> pool(s) already started and kept their referee.</span>
+        <span x-show="assignResult?.used_check_ins">Only checked-in referees were drawn.</span>
+      </p>
       <p style="font-size:.9rem;margin:0 0 .75rem">
         <span x-text="assignResult?.assigned?.length||0"></span> pool(s) assigned.
         <span x-show="assignResult?.assigned?.some(a=>a.conflicts>0)" style="color:var(--clr-warn-text)">
-          <span x-text="assignResult.assigned.filter(a=>a.conflicts>0).length"></span> had an unavoidable nationality/club conflict.
+          <span x-text="assignResult?.assigned?.filter(a=>a.conflicts>0).length"></span> had an unavoidable nationality/club conflict.
         </span>
       </p>
 
@@ -173,6 +205,7 @@
           <template x-for="(s, i) in assignResult.shortfalls" :key="i">
             <div style="font-size:.85rem;padding:.5rem .6rem;background:var(--clr-danger-bg);border:1px solid var(--clr-danger-border);border-radius:5px;margin-bottom:.4rem">
               <div>
+                <strong x-show="assignResult.flights_planned" x-text="'Flight '+s.flight+': '"></strong>
                 Pool<span x-text="s.pools.length>1?'s':''"></span>
                 <span x-text="s.pools.map(p=>poolNumberById(p.pool_id)).join(', ')"></span>
                 <span x-text="s.pools.length>1?'together':''"></span>
@@ -200,12 +233,96 @@
         <div style="font-size:.85rem;color:var(--clr-danger-text);margin-bottom:1rem">
           <span x-text="assignResult.unassigned.length"></span> pool(s) got no referee at all:
           Pool <span x-text="assignResult.unassigned.map(id=>poolNumberById(id)).join(', ')"></span>.
-          Not enough referees registered for this competition — add more to the roster or assign these by hand.
+          No referee was left for them in their flight — add more to the roster, check them in, or assign these by hand.
         </div>
       </template>
 
       <div style="display:flex;justify-content:flex-end">
         <button class="primary" @click="assignResultOpen=false">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Plan flights -->
+  <div class="modal-backdrop" x-show="flightsOpen" @click.self="flightsOpen=false">
+    <div class="modal-box" style="width:min(720px,94vw);max-height:90vh;overflow:auto">
+      <h3 style="margin:0 0 .75rem">Plan flights</h3>
+
+      <p x-show="flightStatus?.locked" style="font-size:.85rem;margin:0 0 .75rem;padding:.4rem .6rem;background:var(--clr-warn-bg);border:1px solid var(--clr-warn-border);border-radius:5px;color:var(--clr-warn-text)">
+        Flights are locked because the schedule is published. On the day, fix referee problems with auto-assign.
+      </p>
+
+      <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:.75rem">
+        <label style="font-size:.85rem">Pistes
+          <input type="number" min="1" x-model.number="flightPistes" style="width:5rem">
+        </label>
+        <label style="font-size:.85rem" title="Spare time between flights. Useful when the pool sizes leave no room to absorb a late pool.">Buffer between flights (min)
+          <input type="number" min="0" x-model.number="flightBuffer" style="width:5rem">
+        </label>
+        <button @click="proposeFlights()" :disabled="flightStatus?.locked">Propose</button>
+      </div>
+
+      <template x-if="sharedPhaseOptions.length">
+        <div style="font-size:.85rem;margin-bottom:.75rem">
+          <div style="font-weight:600;margin-bottom:.2rem">Sharing referees at the same time with</div>
+          <template x-for="o in sharedPhaseOptions" :key="o.phase_id">
+            <label style="display:block">
+              <input type="checkbox" :value="o.phase_id" x-model.number="sharedPhaseIds">
+              <span x-text="o.competition_name+' — round '+o.phase_order"></span>
+            </label>
+          </template>
+        </div>
+      </template>
+
+      <template x-if="flightPlan">
+        <div style="font-size:.88rem;margin-bottom:.75rem">
+          <p x-show="flightPlan.referee_count===0" style="margin:0 0 .4rem;color:var(--clr-warn-text)">
+            This competition has no referees on its roster yet, so only pool sizes were considered.
+          </p>
+          <p x-show="flightPlan.pistes_used<flightPlan.pistes_requested" style="margin:0 0 .4rem;color:var(--clr-warn-text)">
+            With <span x-text="flightPlan.referee_count"></span> referee(s), only <span x-text="flightPlan.pistes_used"></span> of the <span x-text="flightPlan.pistes_requested"></span> pistes can run at once.
+          </p>
+          <p style="margin:0 0 .4rem" x-text="flightSummary"></p>
+          <p x-show="flightPlan.proposal.moved>0" style="margin:0 0 .4rem;color:var(--clr-text-muted)">
+            <span x-text="flightPlan.proposal.moved"></span> pool(s) moved from the default arrangement to get cleaner referees.
+          </p>
+          <div x-show="flightPlan.longer_day" style="margin:0 0 .4rem;padding:.4rem .6rem;background:var(--clr-info-bg);border:1px solid var(--clr-info-border);border-radius:5px;color:var(--clr-info-text)">
+            <span x-text="longerDayText"></span>
+            <button @click="useFlights(flightPlan.longer_day.flights)" style="margin-left:.5rem;font-size:.82rem">Use this instead</button>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="flightDraft.length">
+        <table style="font-size:.88rem;margin-bottom:.75rem">
+          <thead><tr><th>Flight</th><th>Pool</th><th>Fencers</th><th>Bouts</th></tr></thead>
+          <tbody>
+            <template x-for="row in flightDraftRows" :key="row.pool.id">
+              <tr>
+                <td>
+                  <select :value="row.flight" @change="row.source.flight=Number($event.target.value)" :disabled="flightStatus?.locked" style="width:4.5rem">
+                    <template x-for="n in flightDraftCount" :key="n">
+                      <option :value="n" :selected="n===row.flight" x-text="n"></option>
+                    </template>
+                  </select>
+                </td>
+                <td x-text="'Pool '+row.pool.pool_number"></td>
+                <td x-text="flightPoolSize(row.pool)"></td>
+                <td x-text="row.pool.bouts_total"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </template>
+
+      <p x-show="flightStatus?.score" style="font-size:.85rem;color:var(--clr-text-muted);margin:0 0 .75rem" x-text="flightStatusText"></p>
+
+      <div style="display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap">
+        <button x-show="flightStatus?.flights && !flightStatus?.locked" @click="setFlightsLocked(true)"
+                title="Freeze the flights once the schedule is published">🔒 Lock (published)</button>
+        <button x-show="flightStatus?.locked" @click="setFlightsLocked(false)">🔓 Unlock</button>
+        <button class="primary" x-show="flightDraft.length && !flightStatus?.locked" @click="saveFlights()">Save flights</button>
+        <button @click="flightsOpen=false">Close</button>
       </div>
     </div>
   </div>
@@ -259,6 +376,8 @@ function app() {
     closeMethod:'rule', closeValue:'', closeRoundTo:'',
     assignOpen:false, assignPool:null, assignStripId:'', assignRefId:'',
     assignResultOpen:false, assignResult:null,
+    flightsOpen:false, flightPistes:1, flightBuffer:0, flightPlan:null, flightStatus:null,
+    flightDraft:[], sharedPhaseOptions:[], sharedPhaseIds:[],
     manualTieBreak: false,
 
     get allBoutsComplete() {
@@ -333,6 +452,97 @@ function app() {
       this.assignResult = data;
       this.assignResultOpen = true;
       await this.loadPhase();
+    },
+
+    async openFlights() {
+      const allowed = this.strips.filter(s => s.pools_allowed !== 0).length;
+      this.flightPistes = allowed || this.pools.length;
+      this.flightPlan = null;
+      await this.loadFlightStatus();
+      this.flightBuffer = this.flightStatus?.buffer_minutes || 0;
+      this.setDraftFromStored();
+      this.sharedPhaseOptions = [];
+      if (this.comp?.tournament_id) {
+        const all = await fetch('/api/tournaments/'+this.comp.tournament_id+'/pool-phases').then(r=>r.json()).catch(()=>[]);
+        this.sharedPhaseOptions = all.filter(o => String(o.phase_id)!==String(phaseId) && o.phase_status!=='finished');
+      }
+      this.flightsOpen = true;
+    },
+    async loadFlightStatus() {
+      const q = this.sharedPhaseIds.length ? '?shared='+this.sharedPhaseIds.join(',') : '';
+      this.flightStatus = await fetch('/api/phases/'+phaseId+'/flights'+q).then(r=>r.ok?r.json():null).catch(()=>null);
+    },
+    setDraftFromStored() {
+      this.flightDraft = this.pools.filter(p=>p.flight!=null).map(p=>({pool_id:p.id, flight:p.flight}));
+    },
+    useFlights(flights) {
+      this.flightDraft = flights.flatMap((ids,f)=>ids.map(id=>({pool_id:id, flight:f+1})));
+    },
+    async proposeFlights() {
+      const r = await fetch('/api/phases/'+phaseId+'/flights/propose', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ pistes:this.flightPistes, shared_phase_ids:this.sharedPhaseIds }),
+      });
+      const data = await r.json();
+      if(!r.ok){this.showNotice(data.error||'Could not propose flights',true);return;}
+      this.flightPlan = data;
+      this.useFlights(data.proposal.flights);
+    },
+    async saveFlights() {
+      const count = this.flightDraftCount;
+      const flights = Array.from({length:count},(_,f)=>
+        this.flightDraft.filter(d=>d.flight===f+1).map(d=>d.pool_id)).filter(ids=>ids.length);
+      const r = await fetch('/api/phases/'+phaseId+'/flights', {
+        method:'PUT', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ flights, buffer_minutes:this.flightBuffer||0 }),
+      });
+      const data = await r.json();
+      if(!r.ok){this.showNotice(data.error||'Could not save flights',true);return;}
+      await this.loadPhase();
+      await this.loadFlightStatus();
+      this.setDraftFromStored();
+      this.showNotice('Flights saved');
+    },
+    async setFlightsLocked(locked) {
+      const r = await fetch('/api/phases/'+phaseId+'/flights/lock', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({locked}),
+      });
+      const data = await r.json();
+      if(!r.ok){this.showNotice(data.error||'Could not change the lock',true);return;}
+      await this.loadFlightStatus();
+    },
+    flightPoolSize(pool) {
+      return Math.round((1+Math.sqrt(1+8*(pool.bouts_total||0)))/2);
+    },
+    get flightDraftCount() {
+      const proposed = this.flightPlan?.longer_day?.flights.length || this.flightPlan?.flight_count || 0;
+      return Math.max(proposed, ...this.flightDraft.map(d=>d.flight), 1);
+    },
+    get flightDraftRows() {
+      return this.flightDraft
+        .map(d=>({source:d, flight:d.flight, pool:this.pools.find(p=>p.id===d.pool_id)}))
+        .filter(r=>r.pool)
+        .sort((a,b)=>a.flight-b.flight || (b.pool.bouts_total-a.pool.bouts_total) || (a.pool.pool_number-b.pool.pool_number));
+    },
+    get flightSummary() {
+      const plan = this.flightPlan;
+      if(!plan || !plan.referee_count) return '';
+      const s = plan.proposal;
+      if(!s.conflicted && !s.unassigned) return 'Every pool can get a clean referee in these '+plan.flight_count+' flight(s).';
+      const noRef = s.unassigned ? s.unassigned+' pool(s) get no referee. ' : '';
+      if(plan.proven_best) return noRef+s.conflicted+' pool(s) cannot get a clean referee in any arrangement. More referees are needed to change that.';
+      return noRef+s.conflicted+' pool(s) would have a referee conflict. No better arrangement was found, though one may exist.';
+    },
+    get longerDayText() {
+      const alt = this.flightPlan?.longer_day;
+      if(!alt) return '';
+      const extra = alt.planned_bouts - this.flightPlan.proposal.planned_bouts;
+      return 'A longer day gets cleaner referees: '+alt.conflicted+' pool(s) with a conflict instead of '+this.flightPlan.proposal.conflicted+', for the time of '+extra+' more bout(s).';
+    },
+    get flightStatusText() {
+      const s = this.flightStatus?.score;
+      if(!s) return '';
+      return 'Saved flights with the current roster: '+s.conflicted+' pool(s) with a conflict, '+s.unassigned+' with no referee.';
     },
 
     poolNumberById(id) {

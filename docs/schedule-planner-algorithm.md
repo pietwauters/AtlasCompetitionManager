@@ -230,7 +230,9 @@ the solver itself never asked the piste-availability search for more than the ca
   bipartite-matching referee assignment the live pool-referee auto-assigner uses
   (`poolRefereeAssignment.js`'s `solveAssignment`), padded with abstract placeholder referees.
   Overlapping pool stages' solved windows are clustered and solved together, mirroring the live
-  assigner's "combined phases" mode. A referee shortage is flagged as risk (FIE t.50
+  assigner's "combined phases" mode. Each stage's simulated pools are split into flights
+  (largest first, per its solved piste count) and solved flight by flight, since a referee can
+  work in several flights; overlapping stages' flights are lined up by number, an estimate. A referee shortage is flagged as risk (FIE t.50
   neutrality is "if possible," not a hard rule), never fed back into the piste solver.
 
 ## Known limitations

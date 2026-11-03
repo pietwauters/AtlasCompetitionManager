@@ -1,126 +1,10 @@
 'use strict';
-const db                = require('../db');
+const db                 = require('../db');
 const Pool               = require('./pools');
+const Pipeline           = require('./pipeline');
 const Competition        = require('./competitions');
 const CompetitionReferee = require('./competitionReferees');
-const { maxBipartiteMatching, findDeficientSet } = require('../lib/bipartiteMatching');
-
-function parseSeparation(value) {
-  return (value || '').split(',').map(s => s.trim()).filter(Boolean);
-}
-
-// Number of active referee_separation criteria this referee violates
-// against a pool's fencers. A referee with no club is neutral for the
-// `club` criterion — an unaffiliated/independent referee never "shares a
-// club" with anyone, regardless of the fencers' own clubs.
-function conflictCount(referee, fencers, criteria) {
-  let n = 0;
-  for (const c of criteria) {
-    if (c === 'nationality') {
-      if (referee.nationality && fencers.some(f => f.nationality === referee.nationality)) n++;
-    } else if (c === 'club') {
-      if (referee.club_id && fencers.some(f => f.club_id === referee.club_id)) n++;
-    }
-  }
-  return n;
-}
-
-// Which nationalities/clubs a new referee would need to avoid to be clean
-// for this pool — the actual, concrete answer to "what referee do I need to
-// go find," not just an abstract conflict count.
-function poolAttributes(pool) {
-  const nationalities = [...new Set(pool.fencers.map(f => f.nationality).filter(Boolean))];
-  const clubMap = new Map();
-  for (const f of pool.fencers) {
-    if (f.club_id) clubMap.set(f.club_id, f.club_name);
-  }
-  return {
-    pool_id: pool.pool_id,
-    criteria: pool.criteria,
-    nationalities,
-    clubs: [...clubMap.entries()].map(([club_id, club_name]) => ({ club_id, club_name })),
-  };
-}
-
-// The pure matching/shortfall core, with no DB access — reusable against
-// simulated pools/referees (see services/schedulePlanReferees.js), not just
-// real ones. Callers own drawing/shuffling the referee list beforehand (the
-// "drawing lots" semantics of t.50.1 only matter for a real assignment, not
-// a what-if analysis) and applying the `assigned` results back to storage.
-//
-// pools:    [{ pool_id, criteria: ['nationality'|'club', ...], fencers: [{nationality, club_id, club_name}] }]
-// referees: [{ referee_id, nationality, club_id }]
-//
-// Returns the same shape autoAssign has always returned — see its own doc
-// comment below for the full field-by-field explanation.
-function solveAssignment(pools, referees) {
-  if (!pools.length) return { assigned: [], unassigned: [], shortfalls: [] };
-
-  let remainingPools    = pools.map((_, i) => i);
-  let remainingReferees = referees.map((_, i) => i);
-  const assignedRefIdx   = new Array(pools.length).fill(-1);
-  const assignedConflict = new Array(pools.length).fill(null);
-  const shortfalls = [];
-
-  const maxThreshold = pools.reduce((m, p) => Math.max(m, p.criteria.length), 0);
-  for (let threshold = 0; threshold <= maxThreshold && remainingPools.length; threshold++) {
-    const leftIds  = remainingPools;
-    const rightIds = remainingReferees;
-    const adjacency = leftIds.map(poolIdx => {
-      const pool = pools[poolIdx];
-      const out = [];
-      rightIds.forEach((refIdx, localRightIdx) => {
-        if (conflictCount(referees[refIdx], pool.fencers, pool.criteria) <= threshold) out.push(localRightIdx);
-      });
-      return out;
-    });
-
-    const matchLeft = maxBipartiteMatching(leftIds.length, rightIds.length, adjacency);
-
-    const stillUnmatchedLocal = [];
-    matchLeft.forEach((localRightIdx, localLeftIdx) => {
-      if (localRightIdx === -1) stillUnmatchedLocal.push(localLeftIdx);
-    });
-
-    if (stillUnmatchedLocal.length) {
-      const { S, T } = findDeficientSet(leftIds.length, rightIds.length, adjacency, matchLeft);
-      shortfalls.push({
-        threshold,
-        pools: S.map(i => poolAttributes(pools[leftIds[i]])),
-        compatible_referee_ids: T.map(i => referees[rightIds[i]].referee_id),
-        shortfall: S.length - T.length,
-      });
-    }
-
-    const usedRightLocalIdx = new Set();
-    matchLeft.forEach((localRightIdx, localLeftIdx) => {
-      if (localRightIdx === -1) return;
-      const poolIdx = leftIds[localLeftIdx];
-      const refIdx  = rightIds[localRightIdx];
-      assignedRefIdx[poolIdx]   = refIdx;
-      assignedConflict[poolIdx] = conflictCount(referees[refIdx], pools[poolIdx].fencers, pools[poolIdx].criteria);
-      usedRightLocalIdx.add(localRightIdx);
-    });
-
-    remainingPools    = stillUnmatchedLocal.map(li => leftIds[li]);
-    remainingReferees = rightIds.filter((_, i) => !usedRightLocalIdx.has(i));
-
-    // No referees left at all — relaxing the conflict tolerance further can
-    // never help, so stop instead of re-reporting the identical shortfall at
-    // every remaining threshold level.
-    if (!remainingReferees.length) break;
-  }
-
-  const assigned = [];
-  const unassigned = [];
-  pools.forEach((pool, poolIdx) => {
-    if (assignedRefIdx[poolIdx] === -1) { unassigned.push(pool.pool_id); return; }
-    const referee = referees[assignedRefIdx[poolIdx]];
-    assigned.push({ pool_id: pool.pool_id, referee_id: referee.referee_id, conflicts: assignedConflict[poolIdx] });
-  });
-
-  return { assigned, unassigned, shortfalls };
-}
+const { parseSeparation, solveAssignment } = require('../lib/refereeMatching');
 
 function shuffle(arr) {
   const a = arr.slice();
@@ -132,6 +16,13 @@ function shuffle(arr) {
 }
 
 const stmtPhaseById = db.prepare('SELECT * FROM phases WHERE id = ?');
+const stmtPoolActivity = db.prepare(`
+  SELECT
+    (SELECT COUNT(*) FROM bouts b WHERE b.pool_id = @pool_id) AS bouts_total,
+    (SELECT COUNT(*) FROM bouts b WHERE b.pool_id = @pool_id AND b.status = 'finished') AS bouts_finished,
+    (SELECT COUNT(*) FROM bouts b WHERE b.pool_id = @pool_id AND b.status <> 'pending') AS bouts_started,
+    (SELECT COUNT(*) FROM pipeline_slots s WHERE s.pool_id = @pool_id AND s.status IN ('active', 'done')) AS slots_started
+`);
 const stmtCombinablePoolPhases = db.prepare(`
   SELECT ph.id AS phase_id, ph.phase_order, ph.status AS phase_status,
          c.id AS competition_id, c.name AS competition_name, c.weapon, c.gender,
@@ -145,7 +36,81 @@ const stmtCombinablePoolPhases = db.prepare(`
   ORDER BY c.name, ph.phase_order
 `);
 
+// A pool that has started keeps its referee; one still running also keeps that
+// referee busy for the rest of its own flight and for the next one.
+function poolActivity(poolId) {
+  const a = stmtPoolActivity.get({ pool_id: poolId });
+  const finished = a.bouts_total > 0 && a.bouts_finished === a.bouts_total;
+  return { started: finished || a.bouts_started > 0 || a.slots_started > 0, finished };
+}
+
+// Referees booked on any scheduled slot overlapping one of these pools, other
+// than the pools being solved themselves. Solving around them is friendlier
+// than letting the double-booking check reject the whole run.
+function refereesBusyElsewhere(poolIds, allStrips) {
+  const solving = new Set(poolIds);
+  const slots = allStrips.flatMap(strip => strip.slots);
+  const windows = slots.filter(s => solving.has(s.pool_id)).map(Pipeline.slotWindow).filter(Boolean);
+  const busy = new Set();
+  for (const other of slots) {
+    if (solving.has(other.pool_id) || other.status === 'done') continue;
+    const w = Pipeline.slotWindow(other);
+    if (!w || !windows.some(x => Pipeline.windowsOverlap(x, w))) continue;
+    for (const field of Pipeline.ROLE_FIELD_NAMES) {
+      if (other[field] != null) busy.add(other[field]);
+    }
+  }
+  return busy;
+}
+
+// Pools with their conflict data, plus the union of every involved
+// competition's effective roster (services/competitionReferees.js). With
+// presentOnly, a competition with referees checked in draws only from those,
+// since on the day only they can actually be assigned. One with nobody checked
+// in yet still uses its whole roster.
+function loadSolveInput(phaseIds, { presentOnly = false } = {}) {
+  const phases = phaseIds.map(id => {
+    const phase = stmtPhaseById.get(id);
+    if (!phase) throw Object.assign(new Error('Phase ' + id + ' not found'), { status: 404 });
+    if (phase.type !== 'pool') throw Object.assign(new Error('Phase ' + id + ' is not a pool phase'), { status: 400 });
+    return phase;
+  });
+
+  const criteriaByCompId = new Map();
+  const refereeById = new Map();
+  let usedCheckIns = false;
+  for (const phase of phases) {
+    if (criteriaByCompId.has(phase.competition_id)) continue;
+    const comp = Competition.findById(phase.competition_id);
+    criteriaByCompId.set(phase.competition_id, parseSeparation(comp?.referee_separation));
+    const roster = CompetitionReferee.findAll(phase.competition_id);
+    const present = presentOnly ? roster.filter(r => r.checked_in) : [];
+    if (present.length) usedCheckIns = true;
+    for (const r of present.length ? present : roster) refereeById.set(r.referee_id, r);
+  }
+
+  const pools = [];
+  for (const phase of phases) {
+    for (const p of Pool.findByPhase(phase.id)) {
+      const full = Pool.findById(p.id);
+      pools.push({
+        pool_id: full.id,
+        pool_number: full.pool_number,
+        phase_id: phase.id,
+        flight: full.flight,
+        referee_id: full.referee_id,
+        size: full.competitors.length,
+        criteria: criteriaByCompId.get(phase.competition_id),
+        fencers: full.competitors,
+      });
+    }
+  }
+  return { phases, pools, referees: [...refereeById.values()], usedCheckIns };
+}
+
 const PoolRefereeAssignment = {
+  loadSolveInput,
+
   // Every pool phase belonging to a competition in this tournament — the
   // candidate list for the "combine competitions" auto-assign UI. Callers
   // decide which of these actually run at the same time (see autoAssign's
@@ -169,84 +134,91 @@ const PoolRefereeAssignment = {
   },
 
 
-  // Assigns a referee to every pool across one or more phases (all treated
-  // as running at the same time, so no two pools may share a referee — see
-  // CLAUDE.md's "Combined multi-competition pool referee auto-assignment"
-  // for when/why you'd pass more than one phase id at once, e.g. several
-  // competitions' pool rounds in the same tournament fencing simultaneously).
-  // Each pool keeps its own competition's referee_separation criteria;
-  // referees are drawn from the union of every involved competition's
-  // effective roster (services/competitionReferees.js — "the referees
-  // present", per FIE Technical Rules t.50.1).
+  // Assigns referees flight by flight across one or more phases. Pools in the
+  // same flight fence at the same time, so each referee gets at most one pool
+  // per flight but can work in several flights. Combined phases are treated as
+  // sharing flight numbers: pass several when their flights run together. Pools
+  // without a flight count as flight 1, so unplanned phases are one simultaneous
+  // group. Each pool keeps its own competition's referee_separation criteria.
   //
-  // Per t.50.2, prefers a referee who shares none of the active criteria
-  // (nationality/club) with any fencer in that pool "if possible" — the
-  // rule gives no algorithm beyond "if possible", so this finds the true
-  // maximum number of fully clean assignments first (bipartite matching,
-  // not a greedy first-fit that could leave an avoidable conflict), then
-  // only relaxes one conflict criterion at a time for whichever pools still
-  // need it, using only referees not already used elsewhere in this solve.
+  // Safe to re-run on the day: pools already started keep their referee, a
+  // referee still on a running pool is left out of that flight and the next, and
+  // once referees are checked in only they are drawn. Everything is written in
+  // one transaction, so a rejected assignment leaves nothing half done.
+  //
+  // Per t.50.2, a clean referee is preferred "if possible" (see
+  // lib/refereeMatching.js's solveAssignment for what is guaranteed).
   //
   // Returns:
   //   assigned:   [{pool_id, referee_id, conflicts}]
-  //   unassigned: [pool_id, ...] — the roster genuinely doesn't have enough
-  //               referees for every pool, regardless of conflicts
-  //   shortfalls: [{threshold, pools, compatible_referee_ids, shortfall}]
-  //               — a Hall/König deficiency certificate for every stage that
-  //               couldn't fully resolve. `pools` is the cluster of pools
-  //               that were, between them, competing for too few referees
-  //               satisfying that threshold's conflict tolerance — each
-  //               entry is {pool_id, criteria, nationalities, clubs}, the
-  //               actual nationalities/clubs present among that pool's
-  //               fencers (what tells the director *what kind* of referee to
-  //               add, not just that one is missing). compatible_referee_ids is the
-  //               limited pool of referees the whole cluster can currently
-  //               draw from; shortfall = pools.length - compatible_referee_ids.length
-  //               is how many more referees (avoiding those nationalities/
-  //               clubs) are needed to fully resolve this cluster.
+  //   unassigned: [pool_id, ...] — no referee left for these pools in their flight
+  //   shortfalls: [{flight, threshold, pools, compatible_referee_ids, shortfall}]
+  //               — a Hall/König deficiency certificate for every flight and
+  //               conflict tolerance that couldn't fully resolve. `pools` is the
+  //               cluster competing for too few referees, each entry
+  //               {pool_id, criteria, nationalities, clubs}; shortfall =
+  //               pools.length - compatible_referee_ids.length is how many more
+  //               referees avoiding those nationalities/clubs that flight needs.
+  //   flights:    [{flight, pools, referees_available, assigned, conflicted, unassigned}]
+  //   flights_planned: false if any pool has no flight yet
+  //   kept_started: pools left alone because they had already started
+  //   used_check_ins: true if drawn from checked-in referees only
   autoAssign(phaseIds) {
     const ids = Array.isArray(phaseIds) ? phaseIds : [phaseIds];
-    if (!ids.length) return { assigned: [], unassigned: [], shortfalls: [] };
+    const empty = { assigned: [], unassigned: [], shortfalls: [], flights: [], flights_planned: true, kept_started: 0, used_check_ins: false };
+    if (!ids.length) return empty;
 
-    const phases = ids.map(id => {
-      const phase = stmtPhaseById.get(id);
-      if (!phase) throw Object.assign(new Error('Phase ' + id + ' not found'), { status: 404 });
-      if (phase.type !== 'pool') throw Object.assign(new Error('Phase ' + id + ' is not a pool phase'), { status: 400 });
-      return phase;
-    });
+    const { pools, referees, usedCheckIns } = loadSolveInput(ids, { presentOnly: true });
+    if (!pools.length) return { ...empty, used_check_ins: usedCheckIns };
 
-    // One criteria array + roster contribution per distinct competition
-    // involved (several phases can belong to the same competition).
-    const criteriaByCompId = new Map();
-    const refereeById = new Map(); // dedup union across all involved competitions
-    for (const phase of phases) {
-      if (criteriaByCompId.has(phase.competition_id)) continue;
-      const comp = Competition.findById(phase.competition_id);
-      criteriaByCompId.set(phase.competition_id, parseSeparation(comp?.referee_separation));
-      for (const r of CompetitionReferee.findAll(phase.competition_id)) {
-        refereeById.set(r.referee_id, r);
+    const allStrips = Pipeline.findAllStrips();
+    const groups = new Map();
+    const running = [];
+    let keptStarted = 0;
+    for (const pool of pools) {
+      const flight = pool.flight ?? 1;
+      const { started, finished } = poolActivity(pool.pool_id);
+      if (started) {
+        keptStarted++;
+        if (!finished && pool.referee_id != null) running.push({ flight, referee_id: pool.referee_id });
+        continue;
       }
+      if (!groups.has(flight)) groups.set(flight, []);
+      groups.get(flight).push(pool);
     }
 
-    const dbPools = [];
-    for (const phase of phases) {
-      for (const p of Pool.findByPhase(phase.id)) {
-        dbPools.push({ full: Pool.findById(p.id), criteria: criteriaByCompId.get(phase.competition_id) });
+    const result = { ...empty, flights_planned: pools.every(p => p.flight != null), kept_started: keptStarted, used_check_ins: usedCheckIns };
+    for (const flight of [...groups.keys()].sort((a, b) => a - b)) {
+      const group = groups.get(flight);
+      const busy = refereesBusyElsewhere(group.map(p => p.pool_id), allStrips);
+      for (const r of running) {
+        if (r.flight === flight || r.flight === flight - 1) busy.add(r.referee_id);
       }
+      const available = referees.filter(r => !busy.has(r.referee_id));
+      const solved = solveAssignment(shuffle(group), shuffle(available));
+      result.assigned.push(...solved.assigned);
+      result.unassigned.push(...solved.unassigned);
+      result.shortfalls.push(...solved.shortfalls.map(s => ({ flight, ...s })));
+      result.flights.push({
+        flight,
+        pools: group.length,
+        referees_available: available.length,
+        assigned: solved.assigned.length,
+        conflicted: solved.assigned.filter(a => a.conflicts > 0).length,
+        unassigned: solved.unassigned.length,
+      });
     }
-    if (!dbPools.length) return { assigned: [], unassigned: [], shortfalls: [] };
 
-    const pools = dbPools.map(({ full, criteria }) => ({ pool_id: full.id, criteria, fencers: full.competitors }));
-    const referees = shuffle([...refereeById.values()]);
-
-    const result = solveAssignment(pools, referees);
-    for (const a of result.assigned) {
-      Pool.update(a.pool_id, { referee_id: a.referee_id });
-    }
+    db.transaction(() => {
+      // Clear first: otherwise a pool still holding last run's referee would
+      // make the new assignment look like a double booking.
+      for (const group of groups.values()) {
+        for (const pool of group) Pool.update(pool.pool_id, { referee_id: null });
+      }
+      for (const a of result.assigned) Pool.update(a.pool_id, { referee_id: a.referee_id });
+    })();
     return result;
   },
 };
 
 module.exports = PoolRefereeAssignment;
-module.exports.solveAssignment = solveAssignment;
-module.exports.parseSeparation = parseSeparation;

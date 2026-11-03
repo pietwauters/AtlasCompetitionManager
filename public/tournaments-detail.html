@@ -235,6 +235,7 @@
                     Select the pool rounds that run at the same time — across one or more of this
                     tournament's competitions — to solve them together from one shared pool of
                     referees, instead of each competition drawing only from its own roster.
+                    Flights with the same number are treated as running at the same time.
                 </p>
                 ${rows}
                 <div style="margin-top:.5rem">
@@ -293,7 +294,7 @@
                 html += `<div style="font-size:.85rem;font-weight:600;margin-bottom:.35rem">Why some pools couldn't get a clean referee</div>`;
                 html += data.shortfalls.map(s => `
                     <div style="font-size:.85rem;padding:.5rem .6rem;background:var(--clr-danger-bg);border:1px solid var(--clr-danger-border);border-radius:5px;margin-bottom:.4rem">
-                        <div>${s.pools.map(p => poolLabel(p.pool_id)).join(', ')} could only draw from
+                        <div>${data.flights_planned ? `<strong>Flight ${s.flight}:</strong> ` : ''}${s.pools.map(p => poolLabel(p.pool_id)).join(', ')} could only draw from
                         <strong>${s.compatible_referee_ids.length}</strong> referee(s) satisfying
                         ${s.threshold === 0 ? 'a fully clean assignment' : ('at most ' + s.threshold + ' violated criterion/criteria')}.</div>
                         ${s.pools.map(p => `
@@ -309,7 +310,7 @@
             if (data.unassigned && data.unassigned.length) {
                 html += `<div style="font-size:.85rem;color:var(--clr-danger-text)">
                     ${data.unassigned.length} pool(s) got no referee at all: ${data.unassigned.map(poolLabel).join(', ')}.
-                    Not enough referees registered across the selected competitions.</div>`;
+                    No referee was left for them in their flight.</div>`;
             }
 
             el.innerHTML = html;

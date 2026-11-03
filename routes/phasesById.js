@@ -7,6 +7,7 @@ const Pool      = require('../services/pools');
 const SSE       = require('../lib/sse');
 const DeLayout  = require('../services/deLayout');
 const PoolRefereeAssignment = require('../services/poolRefereeAssignment');
+const PoolFlights = require('../services/poolFlights');
 
 const router = express.Router();
 
@@ -37,6 +38,38 @@ router.post('/:id/auto-assign-referees', (req, res) => {
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
+});
+
+const sharedPhaseIds = raw => (Array.isArray(raw) ? raw : []).map(Number).filter(Boolean);
+
+router.get('/:id/flights', (req, res) => {
+  try {
+    const shared = String(req.query.shared || '').split(',').map(Number).filter(Boolean);
+    res.json(PoolFlights.status(req.params.id, shared));
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// Proposes flights without saving: largest first, smaller pools spread over the
+// later flights, then rearranged only if that gets cleaner referees.
+router.post('/:id/flights/propose', (req, res) => {
+  try {
+    res.json(PoolFlights.propose(req.params.id, Number(req.body.pistes), sharedPhaseIds(req.body.shared_phase_ids)));
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// Body: { flights: [[pool_id, ...], ...], buffer_minutes }. An empty flights
+// array clears the plan.
+router.put('/:id/flights', (req, res) => {
+  try {
+    res.json(PoolFlights.save(req.params.id, req.body.flights, req.body.buffer_minutes));
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// Freezes the flights once the schedule is published. Body: { locked: boolean }
+router.post('/:id/flights/lock', (req, res) => {
+  try {
+    res.json(PoolFlights.setLocked(req.params.id, !!req.body.locked));
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 router.post('/:id/close', (req, res) => {
