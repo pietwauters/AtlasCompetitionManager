@@ -358,11 +358,10 @@ by-level and manual up/down UI. The actual lot-draw mechanism (drawing referees 
 specific pool/DE-quarter from the ranked list) is not built.
 
 ### Pool referee auto-assignment (2026-07-27)
-`services/poolRefereeAssignment.js`'s `autoAssign` — bipartite matching (Kuhn's
-algorithm) draws referees from the competition's roster, minimizing nationality/club
-conflicts in threshold stages, reports unassigned pools. Extended same day with
-Hall/König shortfall diagnostics (which specific referees are missing and why) and
-combined multi-competition solving for simultaneous pool rounds.
+`services/poolRefereeAssignment.js`'s `autoAssign` draws referees from the competition's
+roster, minimizing nationality/club conflicts, and reports unassigned pools with Hall/König
+shortfall diagnostics (which referees are missing and why). Several competitions' pool rounds
+can be solved together. Now works per flight with a weighted assignment; see the next section.
 
 ### Pool flights + per-flight referee assignment (2026-11-03)
 Flights are decided and published the day before; referees are assigned on the day, so
@@ -383,7 +382,13 @@ Re-running on the day is safe: started pools keep their referee, referees on run
 are left out of that flight and the next, referees booked elsewhere are avoided, and once
 any are checked in only those are drawn. `opp2-flight-delays.js` suggests moving or swapping
 (`Pipeline.swapPoolSlots`) a pool blocked by a late pool. The schedule planner's referee
-shortfall is also per flight now. Not built: referee workload balancing across flights.
+shortfall is also per flight now. Workload is a tie-break below conflicts: flights are solved
+in order, each preferring referees with the fewest bouts so far (including elsewhere on the
+schedule), and the result reports each referee's total. It's greedy across flights, not a
+global optimum. When referees are scarce the largest pools are covered first, because a
+smaller pool can wait for the previous flight. Verified in a sandbox only (solver against
+brute force, service flow, headless browser); not yet used at a real competition, on a Pi, or
+with live scoring devices.
 
 ### Pool phase (complete)
 FIE serpentine seeding + separation, FIE official bout order (verified against real FIE

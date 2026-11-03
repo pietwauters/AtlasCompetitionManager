@@ -187,6 +187,18 @@
         </span>
       </p>
 
+      <template x-if="assignResult?.workload?.length">
+        <details style="font-size:.85rem;margin-bottom:.75rem">
+          <summary style="cursor:pointer" x-text="'Referee workload: '+workloadRange"></summary>
+          <template x-for="w in assignResult.workload" :key="w.referee_id">
+            <div style="display:flex;justify-content:space-between;padding:.1rem .25rem">
+              <span x-text="refereeName(w.referee_id)"></span>
+              <span x-text="w.bouts+' bouts'"></span>
+            </div>
+          </template>
+        </details>
+      </template>
+
       <template x-if="assignResult?.assigned?.some(a=>a.conflicts>0)">
         <div style="margin-bottom:1rem">
           <div style="font-size:.85rem;font-weight:600;margin-bottom:.35rem">Assigned with a conflict</div>
@@ -538,6 +550,11 @@ function app() {
       if(!alt) return '';
       const extra = alt.planned_bouts - this.flightPlan.proposal.planned_bouts;
       return 'A longer day gets cleaner referees: '+alt.conflicted+' pool(s) with a conflict instead of '+this.flightPlan.proposal.conflicted+', for the time of '+extra+' more bout(s).';
+    },
+    get workloadRange() {
+      const w = this.assignResult?.workload || [];
+      if(!w.length) return '';
+      return w[w.length-1].bouts+' to '+w[0].bouts+' bouts per referee';
     },
     get flightStatusText() {
       const s = this.flightStatus?.score;

@@ -257,7 +257,7 @@ choice of procedure, not a spec-mandated one:
   `pipeline_slots.referee_id` stale) — mirrors onto every pipeline slot for that pool.
   This is a genuine latent-bug fix, not just a refactor: the invariant belongs at the
   data layer, not one particular HTTP entry point.
-**Superseded 2026-11-03:** the staged matching and "every pool runs at the same time" assumption described here were replaced by per-flight weighted assignment. See "Pool flights" in CLAUDE.md. Brute-force comparison had shown staged matching gave a worse conflict severity in up to 11% of small two-criteria cases, and pools were never covered fairly when referees were scarce.
+**Superseded 2026-11-03:** the staged matching and "every pool runs at the same time" assumption described here were replaced by per-flight weighted assignment. See "Pool flights" in CLAUDE.md. Brute-force comparison had shown staged matching gave a worse conflict severity in up to 11% of small two-criteria cases, and pools were never covered fairly when referees were scarce. Workload balancing followed the same day as a tie-break below conflicts: with 3 flights of 8 pools and 12 referees, simulated spread between referees went from about 48 bouts to 0, with 8 referees it stays at 6 because everyone already works every flight, and 6,400 brute-force comparisons showed no conflict priority violated.
 
 - **Deliberately out of scope:** cross-phase/cross-competition scheduling conflicts
   (a referee already busy on a different phase's overlapping pipeline slot) — that's

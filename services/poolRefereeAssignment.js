@@ -4,7 +4,7 @@ const Pool               = require('./pools');
 const Pipeline           = require('./pipeline');
 const Competition        = require('./competitions');
 const CompetitionReferee = require('./competitionReferees');
-const { parseSeparation, solveAssignment } = require('../lib/refereeMatching');
+const { parseSeparation, boutsForSize, solveAssignment } = require('../lib/refereeMatching');
 
 function shuffle(arr) {
   const a = arr.slice();
@@ -61,6 +61,18 @@ function refereesBusyElsewhere(poolIds, allStrips) {
     }
   }
   return busy;
+}
+
+// Bouts each referee is already booked for on the schedule, other than the
+// pools of the phases being solved. Those are counted by autoAssign itself,
+// since a pool can have a referee without being scheduled on a piste.
+function scheduledWorkload(solvingPoolIds, allStrips) {
+  const load = new Map();
+  for (const slot of allStrips.flatMap(strip => strip.slots)) {
+    if (slot.referee_id == null || solvingPoolIds.has(slot.pool_id)) continue;
+    load.set(slot.referee_id, (load.get(slot.referee_id) || 0) + (slot.bout_count || 0));
+  }
+  return load;
 }
 
 // Pools with their conflict data, plus the union of every involved
@@ -147,7 +159,10 @@ const PoolRefereeAssignment = {
   // one transaction, so a rejected assignment leaves nothing half done.
   //
   // Per t.50.2, a clean referee is preferred "if possible" (see
-  // lib/refereeMatching.js's solveAssignment for what is guaranteed).
+  // lib/refereeMatching.js's solveAssignment for what is guaranteed). Among
+  // equally clean options, flights are solved in order and each one prefers the
+  // referees with the fewest bouts so far, including bouts elsewhere on the
+  // schedule. Scarce referees go to the largest pools, as smaller ones can wait.
   //
   // Returns:
   //   assigned:   [{pool_id, referee_id, conflicts}]
@@ -163,15 +178,18 @@ const PoolRefereeAssignment = {
   //   flights_planned: false if any pool has no flight yet
   //   kept_started: pools left alone because they had already started
   //   used_check_ins: true if drawn from checked-in referees only
+  //   workload:   [{referee_id, bouts}] — every drawable referee's total, heaviest first
   autoAssign(phaseIds) {
     const ids = Array.isArray(phaseIds) ? phaseIds : [phaseIds];
-    const empty = { assigned: [], unassigned: [], shortfalls: [], flights: [], flights_planned: true, kept_started: 0, used_check_ins: false };
+    const empty = { assigned: [], unassigned: [], shortfalls: [], flights: [], flights_planned: true, kept_started: 0, used_check_ins: false, workload: [] };
     if (!ids.length) return empty;
 
     const { pools, referees, usedCheckIns } = loadSolveInput(ids, { presentOnly: true });
     if (!pools.length) return { ...empty, used_check_ins: usedCheckIns };
 
     const allStrips = Pipeline.findAllStrips();
+    const load = scheduledWorkload(new Set(pools.map(p => p.pool_id)), allStrips);
+    const addLoad = (refereeId, bouts) => load.set(refereeId, (load.get(refereeId) || 0) + bouts);
     const groups = new Map();
     const running = [];
     let keptStarted = 0;
@@ -180,6 +198,7 @@ const PoolRefereeAssignment = {
       const { started, finished } = poolActivity(pool.pool_id);
       if (started) {
         keptStarted++;
+        if (pool.referee_id != null) addLoad(pool.referee_id, boutsForSize(pool.size));
         if (!finished && pool.referee_id != null) running.push({ flight, referee_id: pool.referee_id });
         continue;
       }
@@ -195,7 +214,9 @@ const PoolRefereeAssignment = {
         if (r.flight === flight || r.flight === flight - 1) busy.add(r.referee_id);
       }
       const available = referees.filter(r => !busy.has(r.referee_id));
-      const solved = solveAssignment(shuffle(group), shuffle(available));
+      const solved = solveAssignment(shuffle(group), shuffle(available), { load });
+      const poolById = new Map(group.map(p => [p.pool_id, p]));
+      for (const a of solved.assigned) addLoad(a.referee_id, boutsForSize(poolById.get(a.pool_id).size));
       result.assigned.push(...solved.assigned);
       result.unassigned.push(...solved.unassigned);
       result.shortfalls.push(...solved.shortfalls.map(s => ({ flight, ...s })));
@@ -208,6 +229,10 @@ const PoolRefereeAssignment = {
         unassigned: solved.unassigned.length,
       });
     }
+
+    result.workload = referees
+      .map(r => ({ referee_id: r.referee_id, bouts: load.get(r.referee_id) || 0 }))
+      .sort((a, b) => b.bouts - a.bouts);
 
     db.transaction(() => {
       // Clear first: otherwise a pool still holding last run's referee would
