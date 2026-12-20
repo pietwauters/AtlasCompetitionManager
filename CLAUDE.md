@@ -886,7 +886,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 ## Development
 
 ```bash
-node server.js          # start on port 3000
+node server.js          # HTTP on port 3001 (PORT), HTTPS on 3443 (HTTPS_PORT)
 # or
 pm2 start server.js --name atlas
 ```
