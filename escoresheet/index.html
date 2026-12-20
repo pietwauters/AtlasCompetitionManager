@@ -21,6 +21,11 @@
     <h1>e-Scoresheet</h1>
   </header>
 
+  <div id="update-banner" class="update-banner" hidden>
+    <span>A new version of the e-Scoresheet is available.</span>
+    <button id="update-reload-button" type="button">Reload</button>
+  </div>
+
   <main>
     <section class="card" id="pair-card">
       <h2>Pair with a CMS</h2>
@@ -44,6 +49,10 @@
       <button id="forget-button">Forget this pairing</button>
 
       <div style="margin-top:1rem">
+        <label for="broker-input">Broker</label>
+        <input id="broker-input" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <p class="hint">Leave empty to use the broker on the server this app was opened from.
+           The broker's certificate must be valid for the name you enter.</p>
         <label for="piste-input">Piste</label>
         <input id="piste-input" placeholder="e.g. 7, Podium, Rouge" autocomplete="off">
         <button id="watch-button">Watch this piste</button>
@@ -87,6 +96,7 @@
         <dt>Service worker</dt><dd id="status-sw">checking&hellip;</dd>
         <dt>Network</dt><dd id="status-online">checking&hellip;</dd>
         <dt>Paired CMS</dt><dd id="status-pairing">not paired</dd>
+        <dt>Broker</dt><dd id="status-broker">&ndash;</dd>
       </dl>
     </section>
   </main>

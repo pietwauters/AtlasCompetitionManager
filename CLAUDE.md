@@ -477,6 +477,12 @@ matrix, team relay banner). Pairing was rebuilt to the converged Tier A/B design
 longer ticket-based — see Tier A section below). **Piste-scoping still open:** a paired
 e-scoresheet credential can write to any piste's `scoresheet/*` topics, not just the one
 it's watching.
+**Hosting independence (2026-12-20):** the broker URL is a per-device setting (default
+`wss://<page host>:9002`), the card-reason list ships inside the app
+(`escoresheet/data/reasons.json`, a copy of `public/data/reasons.json` that
+`check-architecture.sh` keeps identical), and an update banner offers a reload when a new
+service worker takes over. An "anonymous (testing only)" pairing connects with no
+credentials.
 
 ### e-Scoresheet network-drop resilience fixes — complete, 2026-07-16
 Split the "apparatus online" and "my phone lost WiFi" status badges, made card-reason

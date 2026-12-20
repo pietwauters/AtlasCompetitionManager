@@ -15,18 +15,62 @@ function updateOnlineStatus() {
   setText('status-online', navigator.onLine ? 'Online' : 'Offline');
 }
 
+// The shell is served cache-first, so a new version only shows after a reload.
+// Check for one on every open/return to the app (installed iOS apps rarely do
+// this on their own) and offer the reload instead of waiting for the next launch.
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) {
     setText('status-sw', 'Not supported by this browser');
     return;
   }
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) document.getElementById('update-banner').hidden = false;
+  });
+  document.getElementById('update-reload-button').addEventListener('click', () => location.reload());
   try {
     const reg = await navigator.serviceWorker.register('service-worker.js');
     setText('status-sw', reg.active ? 'Active' : 'Registered, installing…');
     reg.addEventListener('updatefound', () => setText('status-sw', 'Updating…'));
+    const checkForUpdate = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
   } catch (err) {
     setText('status-sw', `Registration failed: ${err.message}`);
   }
+}
+
+function defaultBrokerUrl() {
+  return `wss://${location.hostname}:9002`;
+}
+
+// Accepts a full ws(s):// URL, or a bare host[:port], which gets wss:// and
+// the standard OPP2 browser port 9002.
+function normalizeBrokerUrl(input) {
+  const v = input.trim();
+  if (!v) return null;
+  if (/^wss?:\/\//i.test(v)) return v;
+  return /:\d+$/.test(v) ? `wss://${v}` : `wss://${v}:9002`;
+}
+
+function brokerUrl() {
+  return localStorage.getItem('escoresheet.brokerUrl') || defaultBrokerUrl();
+}
+
+function initBrokerUI() {
+  const input = document.getElementById('broker-input');
+  input.placeholder = defaultBrokerUrl();
+  input.value = localStorage.getItem('escoresheet.brokerUrl') || '';
+  setText('status-broker', brokerUrl());
+  input.addEventListener('change', () => {
+    const url = normalizeBrokerUrl(input.value);
+    if (url) localStorage.setItem('escoresheet.brokerUrl', url);
+    else localStorage.removeItem('escoresheet.brokerUrl');
+    input.value = url || '';
+    setText('status-broker', brokerUrl());
+  });
 }
 
 function renderPairedState() {
@@ -143,7 +187,7 @@ let matchInfo = null;
 async function loadReasonDefs() {
   if (reasonDefs) return reasonDefs;
   try {
-    const all = await fetch('/data/reasons.json').then((r) => r.json());
+    const all = await fetch('data/reasons.json').then((r) => r.json());
     reasonDefs = all.en || null;
   } catch {
     reasonDefs = null;
@@ -626,7 +670,7 @@ function watchPiste(piste) {
   setText('match-info', '');
   loadReasonDefs();
 
-  const url = `wss://${location.hostname}:9002`;
+  const url = brokerUrl();
   const topicPrefix = `openpiste/${piste}`;
   const mqttUsername = localStorage.getItem('escoresheet.mqttUsername');
   const mqttPassword = localStorage.getItem('escoresheet.mqttPassword');
@@ -758,5 +802,6 @@ updateInstalledStatus();
 updateOnlineStatus();
 registerServiceWorker();
 initPairingUI();
+initBrokerUI();
 initLiveUI();
 initReasonDialogUI();

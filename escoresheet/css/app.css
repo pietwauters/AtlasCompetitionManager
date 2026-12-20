@@ -498,3 +498,23 @@ button.ghost#theme-toggle { width: auto; padding: 0.4rem 0.6rem; font-size: 1rem
 }
 
 .bout-body { background: var(--clr-bg); padding: 0.75rem; border-radius: 0 0 8px 8px; }
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--clr-brand);
+  color: #fff;
+  font-size: 0.9rem;
+}
+.update-banner[hidden] { display: none; }
+.update-banner button {
+  width: auto;
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  background: var(--clr-surface);
+  color: var(--clr-brand);
+}
+.hint { font-size: 0.8rem; color: var(--clr-text-muted); margin: 0.25rem 0 0.75rem; }
