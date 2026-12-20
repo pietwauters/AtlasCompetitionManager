@@ -481,7 +481,7 @@ it's watching.
 `wss://<page host>:9002`), the card-reason list ships inside the app
 (`escoresheet/data/reasons.json`, a copy of `public/data/reasons.json` that
 `check-architecture.sh` keeps identical), and an update banner offers a reload when a new
-service worker takes over. An "anonymous (testing only)" pairing connects with no
+service worker takes over. The MQTT library is bundled (`escoresheet/js/vendor/`, mqtt.js 5.15.1, from `node_modules/mqtt/dist`), so nothing loads from a CDN. An "anonymous (testing only)" pairing connects with no
 credentials.
 
 ### e-Scoresheet network-drop resilience fixes — complete, 2026-07-16

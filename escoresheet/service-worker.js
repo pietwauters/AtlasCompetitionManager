@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v16';
+const CACHE_VERSION = 'v17';
 const CACHE_NAME = `escoresheet-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   '/escoresheet/manifest.json',
   '/escoresheet/css/app.css',
   '/escoresheet/js/app.js',
+  '/escoresheet/js/vendor/mqtt.min.js',
   '/escoresheet/data/reasons.json',
   '/escoresheet/icons/icon-192.png',
   '/escoresheet/icons/icon-512.png',
