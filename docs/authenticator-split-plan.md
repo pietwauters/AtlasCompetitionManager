@@ -97,6 +97,48 @@ the broker Atlas is connected to is the expected one, which any client may do.
 - **Atlas becomes a client:** it gets its certificate from the authenticator, at
   installation by script.
 
+## Platforms (revised 2026-12-20)
+
+The authenticator must run next to Mosquitto on **Linux** (the Pi appliance, primary
+target), **Windows** (second: where many organisers and CMS packages live) and
+**macOS** (last). The Atlas application itself is portable (Node, Express, SQLite,
+mqtt.js); its installation scripts and Pi image are Linux-only, and the Pi image stays
+the recommended way to run Atlas.
+
+What is Linux-only in the authenticator today, and what replaces it:
+
+| Today | Problem elsewhere | Replacement |
+|---|---|---|
+| `openssl` command line (`req`, `x509`, `ca -gencrl`) and OpenSSL's text-file CA database (`data/tls/ca-db/`) | no `openssl` on Windows; LibreSSL on macOS differs | **in-process signing** with a JavaScript X.509 library, e.g. `@peculiar/x509` (MIT, ECDSA, CSR, certificates, CRLs); issued and revoked certificates live in the authenticator's own database. Proof of concept first (see step 2) |
+| `/tmp/...` paths, `chmod 600` on the CA key | no `/tmp` and no `chmod` on Windows | `os.tmpdir()`, or no temporary files at all once signing is in-process; key protection per platform (file permissions on Windows) |
+| bash scripts, `/etc/mosquitto/...`, `sudo`, Mosquitto restart | no bash or sudo on Windows, different paths; no SIGHUP on Windows | a **broker platform layer**: one interface (where the configuration lives, write ACL / passwords / CRL, apply changes), implemented for Linux first (`systemctl reload` = SIGHUP), then Windows (restart: batch changes, never during a bout, see #67), then macOS (Homebrew paths, `kill -HUP`) |
+| systemd / pm2, a separate Linux user | — | per platform: systemd, a Windows service with its own service account, launchd |
+
+Not part of the authenticator, but part of a Windows or macOS installation:
+
+- **mDNS:** advertising `openpiste.local` on Windows needs Apple's Bonjour (see
+  `docs/cross-platform-deployment-discussion.md` §2). The ESP32 scoring device tries
+  its configured broker address first and uses mDNS only as a background search, so a
+  Windows broker host with a **fixed IP address** works without Bonjour.
+- **NTP:** the ESP32 scoring device takes its time from the broker host. On Windows the
+  Windows time service must be set up to serve NTP, or the device falls back to its own
+  clock and its millisecond timestamps (video replay) lose their accuracy. macOS has no
+  simple NTP server; this is the main reason it comes last.
+- **Code signing:** unsigned installers get a SmartScreen warning on Windows and are
+  blocked by Gatekeeper on macOS (notarization). This needs a code-signing certificate
+  and an Apple developer account.
+
+**Packaging and Tauri (considered 2026-12-20).** The broker and the authenticator are
+operating-system services whose lifetime must not depend on any application the
+operator opens or closes (#67, point 5). They are therefore not hosted in a desktop app
+(Tauri, Electron). The core stays headless Node services with a web UI. Packaging is
+decided in step 7: an installer that registers the services (e.g. NSIS or WiX on
+Windows), with either a bundled Node or Node's single-executable packaging; the latter
+is awkward with native modules such as `better-sqlite3` (Node's built-in `node:sqlite`
+might avoid it; its maturity is not checked). A small tray app (possibly Tauri) that
+shows the services' status and the CA fingerprint and opens the web UI is a later,
+optional extra.
+
 ## Steps
 
 Each step leaves a working system and is tested on the Pi before the next one.
@@ -115,9 +157,16 @@ Each step leaves a working system and is tested on the Pi before the next one.
    Watch out: `tier_a_tickets.created_by` is a foreign key to Atlas's `users` table
    (migration 029). In the authenticator's own database that becomes the
    authenticator's own operator, or a plain text label.
+   **Combined with in-process signing** (see Platforms), so the certificate data is
+   migrated once: OpenSSL's CA database (`data/tls/ca-db/index.txt`, `serial`,
+   `crlnumber`) moves into the authenticator's own tables. Start with a proof of
+   concept of the library: a CSR from the ESP32 firmware, a certificate the device and
+   Mosquitto accept, and a CRL Mosquitto accepts and that revokes it. Only then remove
+   the `openssl` calls.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
-   handling provisioning.
+   handling provisioning. The broker configuration goes through the broker platform
+   layer (see Platforms), implemented for Linux in this step.
 4. **Own UI.** The pairing pages move to the authenticator, with a link from Atlas's admin
    page.
 5. **Installation.** First boot installs the broker, then the authenticator (which creates
@@ -130,7 +179,11 @@ Each step leaves a working system and is tested on the Pi before the next one.
    - the `connection` message with the CA fingerprint;
    - showing the fingerprint in the UI;
    - pre-generated slots.
-7. **Move to its own repo** under MIT. Atlas installs it next to itself.
+7. **Windows** (then macOS): the broker platform layer for Windows, installation as a
+   Windows service with its own service account, NTP setup on the broker host, the
+   installer and code signing (see Platforms).
+8. **Move to its own repo** under MIT. Atlas installs it next to itself. Steps 7 and 8
+   may swap: moving first lets other CMS vendors use the Linux version sooner.
 
 Later, as a separate decision: full §30.3 ACL generation, with the "allow anonymous
 devices" option.
@@ -139,7 +192,7 @@ devices" option.
 
 - Topic layout: wait for #67 (see Background).
 - Name and home of the extracted repo, e.g. `OpenPiste/authenticator`.
-- Windows and macOS: the authenticator must cope with a broker it cannot reload; see #67
-  for the batching rule. The scripts are Linux-only today.
+- Which X.509 library: `@peculiar/x509` is the first candidate (pure JavaScript,
+  MIT, ECDSA); the proof of concept in step 2 decides.
 - Whether the authenticator's operator login should, later, accept an Atlas session
   (single sign-on), or stay fully separate. Separate is simpler and matches #67.
