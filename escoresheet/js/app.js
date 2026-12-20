@@ -31,7 +31,14 @@ async function registerServiceWorker() {
   try {
     const reg = await navigator.serviceWorker.register('service-worker.js');
     setText('status-sw', reg.active ? 'Active' : 'Registered, installing…');
-    reg.addEventListener('updatefound', () => setText('status-sw', 'Updating…'));
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      setText('status-sw', 'Updating…');
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'activated') setText('status-sw', 'Active');
+        else if (worker.state === 'redundant' && !reg.active) setText('status-sw', 'Install failed — reload to retry');
+      });
+    });
     const checkForUpdate = () => { if (navigator.onLine) reg.update().catch(() => {}); };
     checkForUpdate();
     document.addEventListener('visibilitychange', () => {
