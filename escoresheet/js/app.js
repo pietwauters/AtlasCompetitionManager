@@ -32,11 +32,13 @@ async function registerServiceWorker() {
 function renderPairedState() {
   const label = localStorage.getItem('escoresheet.deviceLabel');
   const username = localStorage.getItem('escoresheet.mqttUsername');
-  const paired = !!username;
+  const anonymous = localStorage.getItem('escoresheet.anonymous') === '1';
+  const paired = !!username || anonymous;
+  const shown = anonymous ? 'anonymous (testing only)' : (label || username);
   document.getElementById('pair-card').hidden = paired;
   document.getElementById('paired-card').hidden = !paired;
-  setText('status-pairing', paired ? `Paired (${label || username})` : 'not paired');
-  if (paired) setText('paired-label', label || username);
+  setText('status-pairing', paired ? `Paired (${shown})` : 'not paired');
+  if (paired) setText('paired-label', shown);
 }
 
 // Stores a credential directly — no network round-trip to Atlas (per
@@ -44,6 +46,7 @@ function renderPairedState() {
 // operator's side; this device only needs to learn the result).
 function applyPairing(username, password, label) {
   if (!username || !password) return false;
+  localStorage.removeItem('escoresheet.anonymous');
   localStorage.setItem('escoresheet.mqttUsername', username);
   localStorage.setItem('escoresheet.mqttPassword', password);
   if (label) localStorage.setItem('escoresheet.deviceLabel', label);
@@ -86,7 +89,18 @@ function initPairingUI() {
     }
   });
 
+  // Testing only: connects to the broker with no credentials at all, which works
+  // only while its wss listener still has allow_anonymous true.
+  document.getElementById('anonymous-button').addEventListener('click', () => {
+    localStorage.removeItem('escoresheet.deviceLabel');
+    localStorage.removeItem('escoresheet.mqttUsername');
+    localStorage.removeItem('escoresheet.mqttPassword');
+    localStorage.setItem('escoresheet.anonymous', '1');
+    renderPairedState();
+  });
+
   document.getElementById('forget-button').addEventListener('click', () => {
+    localStorage.removeItem('escoresheet.anonymous');
     localStorage.removeItem('escoresheet.deviceLabel');
     localStorage.removeItem('escoresheet.mqttUsername');
     localStorage.removeItem('escoresheet.mqttPassword');
