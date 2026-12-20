@@ -129,31 +129,22 @@ This was a real, previously-invisible bug, not just a style nit: before the 2026
 cleanup, `style.css`'s own shared `.badge`/`.chip` component had zero dark-mode handling,
 and the "Running" status badge was unreadable pastel-on-dark as a result.
 
-### `docs/level2.md` is a mirror — spec changes need an upstream PR
-`docs/level2.md` is a local copy of the canonical OPP2 spec, which lives at
-**https://github.com/OpenPiste/protocols** (`docs/level2.md` there). Atlas's copy
-is kept in sync via `scripts/sync-spec.sh` (`./scripts/sync-spec.sh` to check for
-drift, `--update` to pull the official version). Editing the file in *this* repo
-only updates Atlas's own reference copy — it does **not** propagate anywhere
-else, and no other OPP2 implementer (a video-review tool, a third-party
-scoresheet, Cyrano) will ever see it.
+### The OPP2 spec lives only in OpenPiste/protocols — no local copy
+The specification lives only at **https://github.com/OpenPiste/protocols**
+(`docs/overview.md`, `docs/level1.md`, `docs/level2.md`, `docs/level3.md`, …). Atlas
+keeps **no copy**: the old `docs/level2.md` mirror, its PDF and `scripts/sync-spec.sh`
+were removed on 2026-12-20, because a local copy drifts and eventually leads to
+mistakes. References such as `docs/level2.md §30.5` in code, comments and docs mean that
+file in OpenPiste/protocols, on `main`. Read it there, e.g.
+`gh api -H "Accept: application/vnd.github.raw" "repos/OpenPiste/protocols/contents/docs/level2.md?ref=main"`.
+Never re-add a copy.
 
 **Any change to the wire protocol itself** (new/changed message fields,
-retained/QoS semantics, topic structure — not just Atlas's own code) must also
-land upstream:
-1. Edit `docs/level2.md` here as usual, and get the Atlas-side implementation
-   working against it.
-2. Clone `https://github.com/OpenPiste/protocols`, apply the same diff to its
-   `docs/level2.md`, push a branch, and open a PR (`gh pr create --repo
-   OpenPiste/protocols ...`). Confirm with the user before merging — this is a
-   shared, external repo, not Atlas's own.
-3. Run `./scripts/sync-spec.sh` afterward to confirm Atlas's local copy matches
-   the merged upstream version exactly.
-
-A commit to `docs/level2.md` in the Atlas repo is **not** "the spec changing" —
-only the merge to `OpenPiste/protocols` is. Confirmed once already, on
-2026-07-02: local spec edits were pushed to Atlas's own repo and initially
-assumed to be "the spec update" until the mismatch was caught.
+retained/QoS semantics, topic structure, not just Atlas's own code) is a change to
+OpenPiste/protocols: a branch there and a PR, which the user merges. Confirm with the
+user before opening it. A commit in the Atlas repo is **not** "the spec changing":
+only the merge to `OpenPiste/protocols` is. (Learned 2026-07-02, when local spec edits
+pushed to Atlas's own repo were taken for the spec update.)
 
 ### 3-minute rule
 **Stop after ~3 minutes of tool use without producing a user-facing message.**
@@ -835,7 +826,6 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `services/cardReasons.js` | Card reason persistence, incl. official attribution |
 | `public/opp2.html` | Pipeline builder, live piste status, piste + referee Gantt charts |
 | `public/referee-schedule.html` | By-piste / by-referee schedule views |
-| `scripts/sync-spec.sh` | Diff/update `docs/level2.md` against the canonical upstream spec |
 | `docs/pi-image-quickstart.md` | Pi-image first-boot automation runbook — flash → boot → fully provisioned app/broker/NTP/Tier A stack, plus known-hardware-quirk troubleshooting |
 | `scripts/atlas-firstboot.sh` | Template first-boot provisioning script; written onto a freshly-flashed, not-yet-booted Pi by `prepare-pi-firstboot.sh`, runs once via systemd on first real boot |
 | `scripts/prepare-pi-firstboot.sh` | Runs on the preparer's own machine — writes + offline-enables `atlas-firstboot.sh`'s systemd unit on a mounted, not-yet-booted Pi filesystem |

@@ -1,7 +1,8 @@
 # Implementation notes
 
 Practical "how do you actually build this" guides — a different thing from both
-`docs/level2.md` (the spec itself) and the `*-discussion.md` documents (non-normative
+the spec itself (`docs/level2.md` in
+[OpenPiste/protocols](https://github.com/OpenPiste/protocols)) and the `*-discussion.md` documents (non-normative
 reasoning captured *before* something becomes spec language).
 
 An implementation note:
@@ -11,7 +12,7 @@ An implementation note:
   that satisfies the actual spec text is compliant even if it does it differently.
 - Is not authoritative. If a note and the spec ever disagree, the spec wins — fix the
   note, not the other way round.
-- Belongs here, not in `docs/level2.md`, precisely because it's implementation-specific
+- Belongs here, not in the spec, precisely because it's implementation-specific
   and the spec deliberately isn't (see `docs/level2.md` §2, "No component may assume
   vendor-specific behaviour from any other").
 
