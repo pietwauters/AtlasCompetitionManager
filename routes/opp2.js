@@ -1,7 +1,7 @@
 'use strict';
 const express                = require('express');
 const OPP2                   = require('../lib/opp2Client');
-const Provisioning           = require('../services/provisioning');
+const { Provisioning }       = require('../authenticator');
 const Settings               = require('../services/settings');
 const Pipeline               = require('../services/pipeline');
 const CardReason             = require('../services/cardReasons');
@@ -43,7 +43,7 @@ router.get('/piste-events', (req, res) => {
 });
 
 // "Refresh CRL now" — admin.html's button next to the CRL-staleness warning.
-// See services/provisioning.js's pushCrlToBroker() for what this actually runs
+// See authenticator/provisioning.js's pushCrlToBroker() for what this actually runs
 // and why it needs a scoped sudoers grant to work outside a manual terminal.
 router.post('/crl/refresh', adminOnly, (req, res) => {
   try {

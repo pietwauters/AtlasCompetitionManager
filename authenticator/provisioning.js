@@ -1,9 +1,11 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Piet Wauters
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
 const { execFileSync } = require('child_process');
-const db     = require('../db');
+const db     = require('./db');
 
 const TICKET_TTL_MINUTES = 5;
 const CERT_DAYS = 400; // deployment-scale per docs/level2.md §30.5, not the CA's own multi-year life
@@ -225,7 +227,7 @@ function _recordAndSupersede({ serial, deviceId, role, deviceLabel, certPem }) {
 }
 
 const Provisioning = {
-  // Operator side — mirrors services/pairing.js's old ticket-code shape, scoped to a
+  // Operator side — mirrors authenticator/pairing.js's old ticket-code shape, scoped to a
   // single publisher role per docs/level2.md §30.5 ("role" field, never "software").
   createTicket(role, deviceLabel, createdByUserId) {
     if (!ROLES.includes(role)) throw new Error(`Invalid role: ${role}`);
@@ -245,7 +247,7 @@ const Provisioning = {
     return stmtListTickets.all();
   },
 
-  // Device side, via lib/opp2Provisioning.js — verifies the ticket, signs the CSR
+  // Device side, via authenticator/mqttProvisioning.js — verifies the ticket, signs the CSR
   // against Atlas's own CA, and records the issuance. Returns { certPem, caCertPem }
   // or null if the ticket is invalid/expired/already redeemed.
   signCertificate({ code, role, deviceId, deviceLabel, csrPem }) {
@@ -321,7 +323,7 @@ const Provisioning = {
   // Marks revoked in Atlas's DB, updates the OpenSSL CA index, and regenerates
   // ca.crl. Actually cutting broker access still needs scripts/sync-mosquitto-tier-a.sh
   // to push the new CRL to Mosquitto — same two-step shape as Tier B revocation
-  // (services/pairing.js's revokeCredential + scripts/sync-mosquitto-scoresheet-acl.sh).
+  // (authenticator/pairing.js's revokeCredential + scripts/sync-mosquitto-scoresheet-acl.sh).
   revokeCertificate(id) {
     const row = stmtFindCertById.get(id);
     if (!row || row.revoked_at) return row || null;

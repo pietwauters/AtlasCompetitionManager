@@ -457,6 +457,21 @@ much simpler two-sync-point paper-scoresheet replacement instead) are different
 problems. Whichever mode is built, both sync points must be standardized OPP2 messages,
 not an Atlas-specific REST call — no such message exists in the spec yet.
 
+### `authenticator/` — the provisioning authority, MIT, own boundary (2026-12-20)
+Tier A provisioning, the Tier B credential pool, the CA and the CRL live in
+`authenticator/` (`provisioning.js`, `pairing.js`, `mqttProvisioning.js`), not in
+`services/`. Atlas uses them only through `authenticator/index.js`. This folder is
+**MIT-licensed** (`authenticator/LICENSE`, SPDX header in every file), unlike the rest
+of Atlas, because it will move to its own repository: see
+`docs/authenticator-split-plan.md`. Rules:
+- Nothing under `authenticator/` may `require` Atlas code. The single exception is
+  `authenticator/db.js`, which re-exports Atlas's `db` until step 2 of the plan.
+- It does not use Atlas's MQTT client: `lib/opp2Client.js` passes it a
+  `publishProvisionResponse(topic, body)` function.
+- Atlas's other rules still apply (module-level prepared statements, `'use strict'`
+  as the first line, the SPDX header below it); `scripts/check-architecture.sh`
+  checks `authenticator/` too.
+
 ### Tier A (certificate-based) device provisioning — complete, 2026-07-14/15
 Implements `docs/level2.md` §30.5: embedded/native components authenticate with a TLS
 client cert instead of Tier B's username/password, exchanged over reserved
@@ -643,7 +658,7 @@ running the *whole* old script under `sudo` would also elevate its unprivileged
 `Provisioning.pruneExpiredRevocations`/`refreshCrl` step, leaving `data/tls/ca.crl`
 root-owned and breaking every future non-sudo write by the Atlas process itself
 (confirmed for real in this repo — `data/tls/` is owned by the same user `install.sh`
-runs Atlas as). `services/provisioning.js`'s `pushCrlToBroker()` calls
+runs Atlas as). `authenticator/provisioning.js`'s `pushCrlToBroker()` calls
 prune/refresh in-process (correct ownership), then execs only the new script via
 `sudo`. `POST /api/opp2/crl/refresh` (adminOnly) + a button on admin.html's MQTT
 Broker card, next to the CRL-staleness warning. **Requires a one-time sudoers grant**

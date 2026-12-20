@@ -93,7 +93,7 @@ bash scripts/sync-mosquitto-scoresheet-acl.sh
 
 echo "==> Refreshing the Tier A CRL (unprivileged half — correct data/tls/ ownership)"
 sudo -u "$TARGET_USER" node -e "
-  const Provisioning = require('$APP_DIR/services/provisioning');
+  const { Provisioning } = require('$APP_DIR/authenticator');
   Provisioning.pruneExpiredRevocations();
   Provisioning.refreshCrl();
 "

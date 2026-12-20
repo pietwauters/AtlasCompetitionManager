@@ -6,7 +6,7 @@
 // in sync. For adding more credentials to an already-seeded pool, use
 // scripts/top-up-credential-pool.js instead (that one is not idempotent by design).
 require('../db/migrator').migrate();
-const Pairing = require('../services/pairing');
+const { Pairing } = require('../authenticator');
 
 const stats = Pairing.poolStats();
 if (stats.total > 0) {

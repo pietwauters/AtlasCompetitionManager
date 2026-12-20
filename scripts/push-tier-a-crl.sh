@@ -11,7 +11,7 @@
 # data/tls/ca.crl (and the ca-db/ index it's derived from) root-owned, breaking
 # every future non-sudo write by the Atlas process. This script never touches
 # data/tls/ for writing — only reads ca.crl to copy it into /etc/mosquitto/certs
-# — so it's safe to grant NOPASSWD sudo on the whole file: services/provisioning.js
+# — so it's safe to grant NOPASSWD sudo on the whole file: authenticator/provisioning.js
 # calls Provisioning.refreshCrl() in-process (correct ownership) *before* invoking
 # this script for the privileged remainder.
 #

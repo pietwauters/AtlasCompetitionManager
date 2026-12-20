@@ -268,7 +268,7 @@ devices, and is the direct inspiration here (adapt, don't copy verbatim):
 
 **Implemented 2026-07-13.** Migration `027_scoresheet_pairing.sql` adds
 `pairing_tickets` (short-lived, single-use, 6-digit codes, 5-minute default TTL) and
-`paired_devices` (bearer-token holders, revocable). `services/pairing.js` —
+`paired_devices` (bearer-token holders, revocable). `authenticator/pairing.js` —
 `createTicket`/`redeemTicket`/`listDevices`/`revokeDevice`/`verifyToken`; ticket codes
 aren't DB-uniqued forever, just checked against currently-live tickets at creation time,
 since codes are meant to be reused across a competition's lifetime, not permanently
@@ -593,7 +593,7 @@ file.
 
 **Confirmed by re-reading the actual code, not assumed:** once a device is paired, it
 can watch or publish annotations for *any* piste, with no restriction — and this isn't
-unique to a paired device either. `services/pairing.js`'s `verifyToken()` is never
+unique to a paired device either. `authenticator/pairing.js`'s `verifyToken()` is never
 called anywhere; `watchPiste()`'s `mqtt.connect()` sends no credentials at all; every
 Mosquitto listener has `allow_anonymous true`. So *any* device that can reach the
 broker — paired through this flow or not — can subscribe or publish to any piste's
@@ -672,7 +672,7 @@ was not yet updated to match. It now is:
   `scripts/sync-mosquitto-scoresheet-acl.sh` (pushes the DB's current non-revoked pool
   to Mosquitto, sudo-gated, idempotent full-regeneration each run — same split as
   `generate-tls-cert.sh`/`install-broker-cert.sh` already use for CA vs. broker).
-- `services/pairing.js`'s `pairing_tickets`/`paired_devices` tables and
+- `authenticator/pairing.js`'s `pairing_tickets`/`paired_devices` tables and
   `createTicket`/`redeemTicket`/`verifyToken` are gone (migration
   `028_scoresheet_credential_pool.sql`), replaced by a single `mqtt_credentials` pool
   table and `createPoolBatch`/`assignCredential`/`listCredentials`/`revealCredential`/
@@ -728,7 +728,7 @@ bug and were corrected the same way, with the finding recorded there for anyone 
 following that guide.
 
 **Wired into `install.sh`, 2026-07-14** — a fresh install now provisions a 10-credential
-pool (`services/pairing.js`'s `createPoolBatch`, skipped if a pool already exists, same
+pool (`authenticator/pairing.js`'s `createPoolBatch`, skipped if a pool already exists, same
 first-run-only pattern as the admin-account bootstrap) and, if Mosquitto is found on the
 same host, automatically runs `sync-mosquitto-scoresheet-acl.sh` to push it live. If the
 broker is on separate hardware, install.sh prints the same command as a manual next

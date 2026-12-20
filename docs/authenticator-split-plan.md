@@ -104,9 +104,17 @@ Each step leaves a working system and is tested on the Pi before the next one.
 1. **Boundary inside Atlas.** Move the code listed above into `authenticator/`, with no
    imports from the rest of Atlas, and add MIT headers. It still runs in the Atlas
    process, with no change in behaviour.
+   **Done 2026-12-20:** `authenticator/` holds `provisioning.js`, `pairing.js` and
+   `mqttProvisioning.js`, with `index.js` as the only entry point and `db.js` as the
+   one remaining link to Atlas. Tested with a fresh database and a throwaway CA
+   (grant, certificate chain and CN, code reuse, malformed request, invalid
+   `device_id`, CRL, Tier B pool); not yet tested against a real device.
 2. **Own database.** Move the tables out of `atlas.db`, with a migration for existing
    installations, so issued certificates and Tier B credentials keep working and devices
    need no re-pairing.
+   Watch out: `tier_a_tickets.created_by` is a foreign key to Atlas's `users` table
+   (migration 029). In the authenticator's own database that becomes the
+   authenticator's own operator, or a plain text label.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning.

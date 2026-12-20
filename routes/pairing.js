@@ -1,8 +1,7 @@
 'use strict';
 const express = require('express');
 const QRCode  = require('qrcode');
-const Pairing = require('../services/pairing');
-const Provisioning = require('../services/provisioning');
+const { Pairing, Provisioning } = require('../authenticator');
 
 const router = express.Router();
 

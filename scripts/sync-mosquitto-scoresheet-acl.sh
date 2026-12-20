@@ -10,7 +10,7 @@
 #
 # Tier B: one username/password per device, all non-revoked pool entries valid at the
 # broker regardless of whether they've been assigned to a device yet (assignment is
-# pure Atlas-DB bookkeeping — see services/pairing.js's assignCredential — the broker
+# pure Atlas-DB bookkeeping — see authenticator/pairing.js's assignCredential — the broker
 # doesn't distinguish "free" from "assigned", only "revoked" from "not revoked").
 #
 # Tier A: certificates authenticate via `use_identity_as_username true` on listener

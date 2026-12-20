@@ -1,27 +1,30 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Piet Wauters
 // Tier A (certificate-based) provisioning exchange, docs/level2.md §30.5. Handles
 // the two reserved, non-piste-scoped topics — openpiste/_provision/request and
 // openpiste/_provision/response/{device_id} — which don't fit the normal
 // openpiste/{piste}/{publisher}/{type} shape lib/opp2Client.js's handleMessage
 // otherwise assumes, so this is wired in as a special case before that parsing runs.
-const Transport = require('./opp2Transport');
-const Provisioning = require('../services/provisioning');
+//
+// The authenticator does not use Atlas's MQTT client directly: the caller passes a
+// publishResponse(topic, body) function that adds the common OPP2 fields and
+// publishes (QoS 1, not retained). See lib/opp2Client.js.
+const Provisioning = require('./provisioning');
 
 const ROLES = ['apparatus', 'scoresheet', 'remote', 'var'];
 const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
-function respond(deviceId, body) {
+const REQUEST_TOPIC = 'openpiste/_provision/request';
+
+function respond(publishResponse, deviceId, body) {
   // device_id has already been validated against DEVICE_ID_RE by the caller —
   // never build this topic from unvalidated input (it would otherwise let a
   // malicious request redirect the response to an arbitrary topic).
-  const topic = `openpiste/_provision/response/${deviceId}`;
-  Transport.rawPublish(topic, {
-    protocol: Transport.PROTOCOL, version: Transport.VERSION, seq: Transport.nextSeq(),
-    ts: Date.now(), ...body,
-  }, { qos: 1, retain: false });
+  publishResponse(`openpiste/_provision/response/${deviceId}`, body);
 }
 
-function handleProvisionRequest(rawMessage) {
+function handleProvisionRequest(rawMessage, publishResponse) {
   let payload;
   try { payload = JSON.parse(rawMessage.toString()); }
   catch { return; }
@@ -37,7 +40,7 @@ function handleProvisionRequest(rawMessage) {
 
   if (!code || !ROLES.includes(role) || !csr) {
     console.warn(`[OPP2] Tier A provisioning request from ${deviceId}: malformed request`);
-    return respond(deviceId, { status: 'denied', reason: 'malformed_request' });
+    return respond(publishResponse, deviceId, { status: 'denied', reason: 'malformed_request' });
   }
 
   let result;
@@ -45,16 +48,16 @@ function handleProvisionRequest(rawMessage) {
     result = Provisioning.signCertificate({ code, role, deviceId, deviceLabel, csrPem: csr });
   } catch (err) {
     console.error(`[OPP2] Tier A provisioning error for ${deviceId}:`, err.message);
-    return respond(deviceId, { status: 'denied', reason: 'signing_failed' });
+    return respond(publishResponse, deviceId, { status: 'denied', reason: 'signing_failed' });
   }
 
   if (!result) {
     console.log(`[OPP2] Tier A provisioning denied for ${deviceId} (role ${role}): invalid or expired code`);
-    return respond(deviceId, { status: 'denied', reason: 'invalid_or_expired_code' });
+    return respond(publishResponse, deviceId, { status: 'denied', reason: 'invalid_or_expired_code' });
   }
 
   console.log(`[OPP2] Tier A provisioning granted for ${deviceId} (role ${role}, serial ${result.serial})`);
-  respond(deviceId, { status: 'granted', role, cert: result.certPem, ca_cert: result.caCertPem });
+  respond(publishResponse, deviceId, { status: 'granted', role, cert: result.certPem, ca_cert: result.caCertPem });
 }
 
-module.exports = { handleProvisionRequest };
+module.exports = { REQUEST_TOPIC, handleProvisionRequest };
