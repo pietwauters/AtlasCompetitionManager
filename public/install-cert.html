@@ -34,12 +34,19 @@
       <strong>Android:</strong>
       <ol>
         <li>Tap "Download certificate" above (or scan the QR with your camera).</li>
-        <li>Open the downloaded file from the notification, or from the Files app's
-            Downloads folder.</li>
-        <li>If nothing happens: open <strong>Settings</strong>, tap the search icon,
-            type "certificate", and choose <strong>Install a certificate → CA
-            certificate</strong>.</li>
-        <li>Confirm the warning — this is expected for a locally-issued certificate.</li>
+        <li>Don't open the downloaded file: Android only installs this kind of
+            certificate from Settings, and says so if you try.</li>
+        <li>Open the <strong>Settings</strong> app, tap the search box at the top,
+            type <strong>CA certificate</strong>, and tap that result.
+            (Without search: Security → More security settings → Encryption &amp;
+            credentials → Install a certificate → CA certificate. The names differ a
+            little per brand.)</li>
+        <li>Tap <strong>Install anyway</strong> — the warning is expected for a
+            locally-issued certificate. If asked, enter your PIN or pattern; a phone
+            without a screen lock must set one first.</li>
+        <li>In the file picker, open <strong>Downloads</strong> and tap
+            <strong>ca.crt</strong>.</li>
+        <li>Fully close Chrome (swipe it away) and open the e-scoresheet again.</li>
       </ol>
     </div>
 
