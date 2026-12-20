@@ -163,6 +163,14 @@ Each step leaves a working system and is tested on the Pi before the next one.
    concept of the library: a CSR from the ESP32 firmware, a certificate the device and
    Mosquitto accept, and a CRL Mosquitto accepts and that revokes it. Only then remove
    the `openssl` calls.
+   **Proof of concept passed 2026-12-20** (`authenticator/poc/`, run with
+   `bash authenticator/poc/run.sh`): `@peculiar/x509` signs with the existing
+   openssl-made CA and also makes a CA, server certificate, device certificates and
+   CRL on its own; OpenSSL and Mosquitto 2.0.18 accept the certificates, and the CRL
+   makes Mosquitto refuse the revoked device. Four things to handle (CRL PEM label,
+   `reflect-metadata` polyfill, Node ≥ 20.19, CRL number by hand): see the PoC's
+   README. Still to test on a real box: an mbedtls CSR from the firmware, and the box
+   accepting a library-made CA and server certificate.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform
@@ -192,7 +200,9 @@ devices" option.
 
 - Topic layout: wait for #67 (see Background).
 - Name and home of the extracted repo, e.g. `OpenPiste/authenticator`.
-- Which X.509 library: `@peculiar/x509` is the first candidate (pure JavaScript,
-  MIT, ECDSA); the proof of concept in step 2 decides.
+- ~~Which X.509 library~~: `@peculiar/x509` (MIT), unless the test on a real box
+  fails; see step 2.
+- Node version: the library needs Node ≥ 20.19; move Atlas and the authenticator to
+  Node 22 or 24 (Node 20 is end of life since April 2026).
 - Whether the authenticator's operator login should, later, accept an Atlas session
   (single sign-on), or stay fully separate. Separate is simpler and matches #67.
