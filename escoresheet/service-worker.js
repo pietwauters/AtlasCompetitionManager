@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v17';
+const CACHE_VERSION = 'v18';
 const CACHE_NAME = `escoresheet-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
@@ -36,6 +36,15 @@ self.addEventListener('activate', (event) => {
 // trip on every load, per the whole point of this app.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  // Every page load is the one-page app, whatever query string the launcher
+  // or a link added, so it must open from cache even when the server is down.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.match('/escoresheet/index.html').then((cached) => cached || fetch(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
