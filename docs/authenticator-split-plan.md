@@ -73,6 +73,15 @@ the broker Atlas is connected to is the expected one, which any client may do.
   reload mosquitto` (SIGHUP) re-reads the password file, the ACL and the CRL without
   dropping clients (tested by the #66 reporter on Mosquitto 2.0.21). Windows has no
   SIGHUP: batch changes, and never restart during an active bout.
+- **Urgent revocation without a reload** (tested on #67, Mosquitto 2.0.21): with
+  Mosquitto's dynamic-security plugin, `deleteClient` (or `removeClientRole`) takes a
+  certificate client's rights away at once and `deleteClient` also drops its live
+  connection; the certificate goes on the CRL, which takes effect at the next planned
+  restart. **`disableClient` does not work** for certificate clients: they reconnect
+  at once with full rights, because it only blocks password logins. Without the plugin,
+  the same effect needs removing the device's ACL block plus a reload (Linux only).
+  The plugin stays optional (§2 of the spec: no reliance on one broker's plugins);
+  slots stay the baseline.
 - **No `connection` message from the authority:** #67 proposes a retained one with a Last
   Will and the CA fingerprint, to detect a second authority.
 - **No CA fingerprint shown to the operator:** PR #68 adds a SHOULD (SHA-256, hex), so the
@@ -111,7 +120,7 @@ What is Linux-only in the authenticator today, and what replaces it:
 |---|---|---|
 | `openssl` command line (`req`, `x509`, `ca -gencrl`) and OpenSSL's text-file CA database (`data/tls/ca-db/`) | no `openssl` on Windows; LibreSSL on macOS differs | **in-process signing** with a JavaScript X.509 library, e.g. `@peculiar/x509` (MIT, ECDSA, CSR, certificates, CRLs); issued and revoked certificates live in the authenticator's own database. Proof of concept first (see step 2) |
 | `/tmp/...` paths, `chmod 600` on the CA key | no `/tmp` and no `chmod` on Windows | `os.tmpdir()`, or no temporary files at all once signing is in-process; key protection per platform (file permissions on Windows) |
-| bash scripts, `/etc/mosquitto/...`, `sudo`, Mosquitto restart | no bash or sudo on Windows, different paths; no SIGHUP on Windows | a **broker platform layer**: one interface (where the configuration lives, write ACL / passwords / CRL, apply changes), implemented for Linux first (`systemctl reload` = SIGHUP), then Windows (restart: batch changes, never during a bout, see #67), then macOS (Homebrew paths, `kill -HUP`) |
+| bash scripts, `/etc/mosquitto/...`, `sudo`, Mosquitto restart | no bash or sudo on Windows, different paths; no SIGHUP on Windows | a **broker platform layer**: one interface (where the configuration lives, write ACL / passwords / CRL, apply changes, revoke an identity's rights at runtime where the broker allows it), implemented for Linux first (`systemctl reload` = SIGHUP), then Windows (restart: batch changes, never during a bout, see #67), then macOS (Homebrew paths, `kill -HUP`) |
 | systemd / pm2, a separate Linux user | — | per platform: systemd, a Windows service with its own service account, launchd |
 
 Not part of the authenticator, but part of a Windows or macOS installation:
@@ -189,7 +198,10 @@ Each step leaves a working system and is tested on the Pi before the next one.
    - pre-generated slots.
 7. **Windows** (then macOS): the broker platform layer for Windows, installation as a
    Windows service with its own service account, NTP setup on the broker host, the
-   installer and code signing (see Platforms).
+   installer and code signing (see Platforms). Urgent revocation on Windows: through
+   the dynamic-security plugin when it is loaded (`deleteClient`, never
+   `disableClient`), otherwise warn the operator that the revocation waits for the
+   next restart (see Gaps).
 8. **Move to its own repo** under MIT. Atlas installs it next to itself. Steps 7 and 8
    may swap: moving first lets other CMS vendors use the Linux version sooner.
 
