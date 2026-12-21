@@ -23,7 +23,7 @@ section() { echo; echo "== $1 =="; }
 #    this project's own history: pipeline.js/phases.js/opp2.html were all
 #    flagged well past 1000 lines; the goal is to catch it far earlier.
 # ─────────────────────────────────────────────────────────────────────────
-section "File size (services/, routes/, lib/, public/*.html)"
+section "File size (services/, routes/, lib/, authenticator/, public/*.html)"
 JS_WARN=500
 JS_FLAG=800
 HTML_WARN=1000
@@ -34,7 +34,7 @@ while IFS= read -r f; do
   if   [ "$lines" -ge "$JS_FLAG" ]; then echo "  GOD-FILE: $f ($lines lines, >= $JS_FLAG)"; WARN=$((WARN+1))
   elif [ "$lines" -ge "$JS_WARN" ]; then echo "  large:    $f ($lines lines, >= $JS_WARN)"; WARN=$((WARN+1))
   fi
-done < <(find services routes lib -maxdepth 1 -name '*.js' 2>/dev/null)
+done < <(find services routes lib authenticator -maxdepth 1 -name '*.js' 2>/dev/null)
 
 while IFS= read -r f; do
   lines=$(wc -l < "$f")
@@ -66,8 +66,8 @@ done < <(find public/js -maxdepth 1 -name '*.js' 2>/dev/null)
 #    (e.g. a WHERE clause built from optional filters, CLAUDE.md's own
 #    stated exception to the module-level rule).
 # ─────────────────────────────────────────────────────────────────────────
-section "Prepared statements (services/*.js) — must be module-level"
-for f in services/*.js; do
+section "Prepared statements (services/*.js, authenticator/*.js) — must be module-level"
+for f in services/*.js authenticator/*.js; do
   [ -f "$f" ] || continue
   read -r total inline <<< "$(awk '
     /db\.prepare\(/ {
@@ -117,8 +117,8 @@ fi
 # ─────────────────────────────────────────────────────────────────────────
 # 5. 'use strict' at the top of every services/routes/lib file.
 # ─────────────────────────────────────────────────────────────────────────
-section "'use strict' present (services/, routes/, lib/)"
-for f in services/*.js routes/*.js lib/*.js; do
+section "'use strict' present (services/, routes/, lib/, authenticator/)"
+for f in services/*.js routes/*.js lib/*.js authenticator/*.js; do
   [ -f "$f" ] || continue
   first_line=$(head -1 "$f")
   if [ "$first_line" != "'use strict';" ]; then
@@ -132,7 +132,7 @@ done
 #    opp2.html pendingSlotCount duplicate is exactly what this catches.
 # ─────────────────────────────────────────────────────────────────────────
 section "Duplicate function/method names within one file"
-for f in services/*.js routes/*.js lib/*.js public/*.html public/js/*.js; do
+for f in services/*.js routes/*.js lib/*.js authenticator/*.js public/*.html public/js/*.js; do
   [ -f "$f" ] || continue
   # Matches both `function name(` and Alpine/object method-shorthand
   # `  name(args) {` (needs a lookahead for `(`, hence -P not -E).

@@ -6,7 +6,7 @@
 // Does NOT touch Mosquitto. Run scripts/sync-mosquitto-scoresheet-acl.sh afterward to
 // push the new credentials out to the broker.
 require('../db/migrator').migrate();
-const Pairing = require('../services/pairing');
+const { Pairing } = require('../authenticator');
 
 const count = Number(process.argv[2]) || 10;
 const created = Pairing.createPoolBatch(count);

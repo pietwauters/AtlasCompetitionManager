@@ -231,7 +231,7 @@ sudo -u "$APP_USER" node "$APP_DIR/scripts/seed-credential-pool.js" 2>&1 | sed '
 # ---------------------------------------------------------------------------
 # 10. CMS's own Tier A client certificate (Atlas authenticates to the broker
 #     itself instead of connecting anonymously — see
-#     services/provisioning.js's issueCmsCertificate). Skipped if one already
+#     authenticator/provisioning.js's issueCmsCertificate). Skipped if one already
 #     exists so re-running install.sh (e.g. an upgrade) doesn't needlessly
 #     reissue/supersede it. Needs the local CA (generate-tls-cert.sh) to
 #     already exist — same prerequisite as the HTTPS listener, so an install

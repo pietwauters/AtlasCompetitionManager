@@ -19,7 +19,7 @@
 #      rejected at the TLS handshake). 9001/9002 (Tier B/anonymous) are untouched —
 #      Tier A is additive on its own already-existing listener, not a breaking change.
 #   3. Pushes the current (now-pruned) data/tls/ca.crl to the broker. Run this
-#      again any time after services/provisioning.js's revokeCertificate
+#      again any time after authenticator/provisioning.js's revokeCertificate
 #      regenerates the CRL — same "revoke is logical in Atlas's DB until this runs"
 #      two-step shape as Tier B (see scripts/sync-mosquitto-scoresheet-acl.sh's own
 #      revoke note).
@@ -28,7 +28,7 @@
 #   ./scripts/sync-mosquitto-tier-a.sh
 #
 # Expects data/tls/ca.crt to exist (scripts/generate-tls-cert.sh) and, once at least
-# one device has been provisioned, data/tls/ca.crl (services/provisioning.js creates
+# one device has been provisioned, data/tls/ca.crl (authenticator/provisioning.js creates
 # it lazily on first issuance/revocation — an empty/no-revocations CRL is fine).
 #
 # 2026-08-24: step 2/3's privileged commands (CRL push, conf rewrite, restart) moved
@@ -37,7 +37,7 @@
 # that privileged tail without also elevating step 1's unprivileged CRL regeneration
 # (which must keep running as the same unprivileged user that owns data/tls/, or a
 # sudo'd whole-script run would leave those files root-owned — see
-# services/provisioning.js's pushCrlToBroker() and push-tier-a-crl.sh's own header).
+# authenticator/provisioning.js's pushCrlToBroker() and push-tier-a-crl.sh's own header).
 # No behavior change for this script's own plain/manual invocation.
 
 set -euo pipefail
@@ -52,20 +52,20 @@ fi
 
 echo "Pruning revoked certificates past their own expiry (Atlas-DB only, no sudo)..."
 PRUNED=$(node -e "
-  const Provisioning = require('$DIR/services/provisioning');
+  const { Provisioning } = require('$DIR/authenticator');
   const result = Provisioning.pruneExpiredRevocations();
   console.log(result.pruned);
 ")
 echo "  Pruned $PRUNED entr$([ "$PRUNED" = 1 ] && echo y || echo ies) no longer needed on the CRL."
 
 echo "Refreshing CRL Last/Next Update (Atlas-DB only, no sudo)..."
-node -e "require('$DIR/services/provisioning').refreshCrl();"
+node -e "require('$DIR/authenticator').Provisioning.refreshCrl();"
 # Unconditional, even if nothing was pruned above — the CRL's nextUpdate window
 # only resets on regeneration. Running this script periodically is what's
 # supposed to keep the deployed CRL from ever going stale; if regeneration only
 # happened when there was something new to revoke, a quiet period would let the
 # nextUpdate clock run out anyway. See CRL_VALIDITY_DAYS's comment in
-# services/provisioning.js.
+# authenticator/provisioning.js.
 
 "$DIR/scripts/push-tier-a-crl.sh"
 

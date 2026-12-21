@@ -129,31 +129,22 @@ This was a real, previously-invisible bug, not just a style nit: before the 2026
 cleanup, `style.css`'s own shared `.badge`/`.chip` component had zero dark-mode handling,
 and the "Running" status badge was unreadable pastel-on-dark as a result.
 
-### `docs/level2.md` is a mirror — spec changes need an upstream PR
-`docs/level2.md` is a local copy of the canonical OPP2 spec, which lives at
-**https://github.com/OpenPiste/protocols** (`docs/level2.md` there). Atlas's copy
-is kept in sync via `scripts/sync-spec.sh` (`./scripts/sync-spec.sh` to check for
-drift, `--update` to pull the official version). Editing the file in *this* repo
-only updates Atlas's own reference copy — it does **not** propagate anywhere
-else, and no other OPP2 implementer (a video-review tool, a third-party
-scoresheet, Cyrano) will ever see it.
+### The OPP2 spec lives only in OpenPiste/protocols — no local copy
+The specification lives only at **https://github.com/OpenPiste/protocols**
+(`docs/overview.md`, `docs/level1.md`, `docs/level2.md`, `docs/level3.md`, …). Atlas
+keeps **no copy**: the old `docs/level2.md` mirror, its PDF and `scripts/sync-spec.sh`
+were removed on 2026-12-20, because a local copy drifts and eventually leads to
+mistakes. References such as `docs/level2.md §30.5` in code, comments and docs mean that
+file in OpenPiste/protocols, on `main`. Read it there, e.g.
+`gh api -H "Accept: application/vnd.github.raw" "repos/OpenPiste/protocols/contents/docs/level2.md?ref=main"`.
+Never re-add a copy.
 
 **Any change to the wire protocol itself** (new/changed message fields,
-retained/QoS semantics, topic structure — not just Atlas's own code) must also
-land upstream:
-1. Edit `docs/level2.md` here as usual, and get the Atlas-side implementation
-   working against it.
-2. Clone `https://github.com/OpenPiste/protocols`, apply the same diff to its
-   `docs/level2.md`, push a branch, and open a PR (`gh pr create --repo
-   OpenPiste/protocols ...`). Confirm with the user before merging — this is a
-   shared, external repo, not Atlas's own.
-3. Run `./scripts/sync-spec.sh` afterward to confirm Atlas's local copy matches
-   the merged upstream version exactly.
-
-A commit to `docs/level2.md` in the Atlas repo is **not** "the spec changing" —
-only the merge to `OpenPiste/protocols` is. Confirmed once already, on
-2026-07-02: local spec edits were pushed to Atlas's own repo and initially
-assumed to be "the spec update" until the mismatch was caught.
+retained/QoS semantics, topic structure, not just Atlas's own code) is a change to
+OpenPiste/protocols: a branch there and a PR, which the user merges. Confirm with the
+user before opening it. A commit in the Atlas repo is **not** "the spec changing":
+only the merge to `OpenPiste/protocols` is. (Learned 2026-07-02, when local spec edits
+pushed to Atlas's own repo were taken for the spec update.)
 
 ### 3-minute rule
 **Stop after ~3 minutes of tool use without producing a user-facing message.**
@@ -498,10 +489,27 @@ much simpler two-sync-point paper-scoresheet replacement instead) are different
 problems. Whichever mode is built, both sync points must be standardized OPP2 messages,
 not an Atlas-specific REST call — no such message exists in the spec yet.
 
+### `authenticator/` — the provisioning authority, MIT, own boundary (2026-12-20)
+Tier A provisioning, the Tier B credential pool, the CA and the CRL live in
+`authenticator/` (`provisioning.js`, `pairing.js`, `mqttProvisioning.js`), not in
+`services/`. Atlas uses them only through `authenticator/index.js`. This folder is
+**MIT-licensed** (`authenticator/LICENSE`, SPDX header in every file), unlike the rest
+of Atlas, because it will move to its own repository: see
+`docs/authenticator-split-plan.md`. Rules:
+- Nothing under `authenticator/` may `require` Atlas code. The single exception is
+  `authenticator/db.js`, which re-exports Atlas's `db` until step 2 of the plan.
+- It does not use Atlas's MQTT client: `lib/opp2Client.js` passes it a
+  `publishProvisionResponse(topic, body)` function.
+- Atlas's other rules still apply (module-level prepared statements, `'use strict'`
+  as the first line, the SPDX header below it); `scripts/check-architecture.sh`
+  checks `authenticator/` too.
+
 ### Tier A (certificate-based) device provisioning — complete, 2026-07-14/15
-Implements `docs/level2.md` §30.5: embedded/native components authenticate with a TLS
+Implements `docs/deployment.md` §8 (formerly `level2.md` §30.5): embedded/native components authenticate with a TLS
 client cert instead of Tier B's username/password, exchanged over reserved
-`openpiste/_provision/*` topics. Built and verified against real ESP32 firmware
+`openpiste/_system/*` topics (request: anyone; response: only Atlas's own identity
+`software-cms` — renamed from `openpiste/_provision/*` 2026-12-21, spec PR #71; firmware
+and broker ACL have to switch together with Atlas). Built and verified against real ESP32 firmware
 hardware — several real bugs found only by pairing an actual device (MQTT message
 fragmentation, an ACL gap blocking the response leg, a crash on first successful grant,
 a TLS-hostname mismatch, re-provisioning being permanently impossible after first pair,
@@ -684,7 +692,7 @@ running the *whole* old script under `sudo` would also elevate its unprivileged
 `Provisioning.pruneExpiredRevocations`/`refreshCrl` step, leaving `data/tls/ca.crl`
 root-owned and breaking every future non-sudo write by the Atlas process itself
 (confirmed for real in this repo — `data/tls/` is owned by the same user `install.sh`
-runs Atlas as). `services/provisioning.js`'s `pushCrlToBroker()` calls
+runs Atlas as). `authenticator/provisioning.js`'s `pushCrlToBroker()` calls
 prune/refresh in-process (correct ownership), then execs only the new script via
 `sudo`. `POST /api/opp2/crl/refresh` (adminOnly) + a button on admin.html's MQTT
 Broker card, next to the CRL-staleness warning. **Requires a one-time sudoers grant**
@@ -812,7 +820,7 @@ static bridge can't follow, so the competition travels as data — the `competit
 field of `software/record` (mandatory, retained) and `software/match`, holding the
 competition's `code` (migration 047, editable on `competition-detail.html`, unique per
 tournament). Relays `openpiste/+/{role}/#` per publisher role, never `openpiste/+/+/+`
-(would leak `_provision/response/*` certs). Collision check = the retained §31.5
+(would relay `openpiste/_system/…`, §31.6 MUST NOT). Collision check = the retained §31.5
 tournament identity message, not a separate registry. Tested against disposable
 local brokers only — not yet against the real `mqtt.openpiste.org` (TLS) or the real
 sudo/systemctl path. Still open: generating the identity's competition list from
@@ -872,7 +880,6 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `services/cardReasons.js` | Card reason persistence, incl. official attribution |
 | `public/opp2.html` | Pipeline builder, live piste status, piste + referee Gantt charts |
 | `public/referee-schedule.html` | By-piste / by-referee schedule views |
-| `scripts/sync-spec.sh` | Diff/update `docs/level2.md` against the canonical upstream spec |
 | `docs/pi-image-quickstart.md` | Pi-image first-boot automation runbook — flash → boot → fully provisioned app/broker/NTP/Tier A stack, plus known-hardware-quirk troubleshooting |
 | `scripts/atlas-firstboot.sh` | Template first-boot provisioning script; written onto a freshly-flashed, not-yet-booted Pi by `prepare-pi-firstboot.sh`, runs once via systemd on first real boot |
 | `scripts/prepare-pi-firstboot.sh` | Runs on the preparer's own machine — writes + offline-enables `atlas-firstboot.sh`'s systemd unit on a mounted, not-yet-booted Pi filesystem |

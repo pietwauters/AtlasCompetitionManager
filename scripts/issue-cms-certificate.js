@@ -20,7 +20,7 @@ if (!fs.existsSync(path.join(tlsDir, 'ca.key')) || !fs.existsSync(path.join(tlsD
   process.exit(0);
 }
 
-const Provisioning = require('../services/provisioning');
+const { Provisioning } = require('../authenticator');
 const { serial } = Provisioning.issueCmsCertificate();
 console.log(`Issued (serial ${serial}) — Atlas will use it automatically on next start,`);
 console.log('once it is pushed to the broker via scripts/sync-mosquitto-scoresheet-acl.sh.');

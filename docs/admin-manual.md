@@ -26,7 +26,6 @@ unless stated otherwise.
 | Add more scoresheet pairing credentials | `node scripts/top-up-credential-pool.js [count]` | no |
 | Push credential pool to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-scoresheet-acl.sh` | yes |
 | Scan for / connect to WiFi networks (also triggered from admin.html's WiFi card) | `./scripts/configure-wifi.sh scan <CC>` / `connect <CC> <ssid>` | yes |
-| Check/update the OPP2 spec mirror | `./scripts/sync-spec.sh [--update]` | no |
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
 | Bundle everything a standby server needs | `./scripts/create-failover-bundle.sh` | no |
 | Take over on a standby server | `./scripts/restore-failover-bundle.sh <bundle>` | no* |
@@ -372,21 +371,13 @@ No arguments — it prompts interactively and requires typing the exact phrase
 recreates an empty schema via migrations. Does not touch `data/tls/` or any Mosquitto
 config.
 
-## 7. OPP2 spec mirror
+## 7. OPP2 specification
 
-`docs/level2.md` is a local mirror of the canonical spec at
-`github.com/OpenPiste/protocols`. See CLAUDE.md's "docs/level2.md is a mirror" rule
-before ever hand-editing it.
-
-```bash
-./scripts/sync-spec.sh            # diff local vs. official — read-only, no sudo
-./scripts/sync-spec.sh --update   # overwrite local with the official version
-```
-
-Editing `docs/level2.md` directly in this repo only changes Atlas's own reference copy
-— it does not propagate anywhere. A genuine wire-protocol change needs a PR against
-`OpenPiste/protocols` (see CLAUDE.md), then `--update` here afterward to confirm the
-local mirror matches what actually got merged.
+The OPP2 specification lives only at
+[github.com/OpenPiste/protocols](https://github.com/OpenPiste/protocols) (`docs/` there).
+Atlas keeps no copy of it. References such as `docs/level2.md §4.3` in this manual mean
+that document. A change to the wire protocol is a pull request against
+`OpenPiste/protocols`, not an edit in this repo (see CLAUDE.md).
 
 ## 8. Environment variables (`.env`, created by `install.sh`)
 

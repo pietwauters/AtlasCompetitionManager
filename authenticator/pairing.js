@@ -1,6 +1,8 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Piet Wauters
 const crypto = require('crypto');
-const db     = require('../db');
+const db     = require('./db');
 
 const stmtInsertCredential = db.prepare(`
   INSERT INTO mqtt_credentials (username, password) VALUES (@username, @password)
@@ -90,7 +92,7 @@ const Pairing = {
   // (scripts/sync-mosquitto-scoresheet-acl.sh only pushes revoked_at IS NULL
   // rows), so deleting it here has no effect on broker state either way. Purely
   // a "stop showing me old clutter" cleanup, mirrors
-  // services/provisioning.js's purgeRevokedCertificates().
+  // authenticator/provisioning.js's purgeRevokedCertificates().
   purgeRevokedCredentials() {
     const { changes } = stmtPurgeRevoked.run();
     return { purged: changes };
