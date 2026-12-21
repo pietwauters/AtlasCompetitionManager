@@ -114,6 +114,15 @@ target), **Windows** (second: where many organisers and CMS packages live) and
 mqtt.js); its installation scripts and Pi image are Linux-only, and the Pi image stays
 the recommended way to run Atlas.
 
+**Brokers (decided 2026-12-21):** the authenticator supports **Mosquitto 2.0 and later
+only**, and its README says so. Only the broker platform layer depends on the broker
+(listener setup, ACL and password formats, CRL loading, applying changes); CA, signing,
+CRL, ticket codes, slots and the provisioning exchange do not. The layer is therefore an
+interface per broker *and* operating system, with Mosquitto as the only implementation;
+adapters for other brokers only when someone needs one. The spec stays broker-neutral:
+`docs/deployment.md` lists the broker capabilities §30 needs, with Mosquitto as the
+example.
+
 What is Linux-only in the authenticator today, and what replaces it:
 
 | Today | Problem elsewhere | Replacement |
