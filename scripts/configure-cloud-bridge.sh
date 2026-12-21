@@ -20,8 +20,8 @@
 # Relayed: openpiste/+/{role}/# for each official publisher role (apparatus,
 # software, remote, var, scoresheet) plus any vendor roles listed under
 # "extra_publishers". Never a bare openpiste/+/+/+ wildcard: the Tier A provisioning
-# response topic openpiste/_provision/response/{device_id} has the same shape as a
-# piste topic and carries a freshly issued client certificate (§31.6 MUST NOT).
+# topics under openpiste/_system/ belong to this deployment, partly have the same shape
+# as a piste topic, and carry freshly issued client certificates (§31.6 MUST NOT).
 #
 # Uniqueness (§31.3) comes from the hierarchy, not a registry: {tournament_id} only
 # has to be unique within {NOC}/{date}. Before configuring anything, the script reads

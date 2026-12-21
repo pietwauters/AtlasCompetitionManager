@@ -19,7 +19,7 @@ roles (`apparatus`, `software`, `remote`, `var`, `scoresheet`) into ACL stanzas 
 whichever credential a given device holds. Mosquitto does the enforcement; OPP2's role
 model exists only in how the ACL file is written.
 
-## 1. Keep reads (and the provisioning channel) universal with `pattern`, not `topic`
+## 1. Keep reads (and the provisioning request) universal with `pattern`, not `topic`
 
 ```conf
 # /etc/mosquitto/acl.conf
@@ -27,9 +27,12 @@ model exists only in how the ACL file is written.
 # universal — applies to EVERY connection, anonymous or authenticated, with no
 # per-user repetition needed anywhere below
 pattern read #
-pattern write openpiste/_provision/request
-pattern write openpiste/_provision/response/+
+pattern write openpiste/_system/provision/request
 ```
+
+The provisioning *response* is deliberately not universal: only the authenticator's own
+identity may write under `openpiste/_system/authenticator/` (see the worked example).
+Otherwise any client could forge a grant.
 
 **Confirmed the hard way, 2026-07-14 — a bare `topic ...` line outside any `user` block
 only reaches truly anonymous connections.** On Mosquitto 2.0.18, a client that
@@ -39,7 +42,7 @@ lines above it are not inherited. The `SUBACK`/`PUBACK` for a disallowed
 subscribe/publish still comes back successful, which is what makes this easy to miss:
 nothing errors, messages just never arrive or get delivered. This bit a real deployment
 three separate times before the pattern (no pun intended) was recognized: read access
-silently missing, a `_provision/response` never reaching the requesting device, and —
+silently missing, a provisioning response never reaching the requesting device, and —
 worst — **a device that had already been issued a certificate could never re-provision
 or renew, because once authenticated it stopped inheriting the anonymous-only
 provisioning grant it needed to request a new one.** Deleting that device's tracking
@@ -266,8 +269,12 @@ acl_file /etc/mosquitto/acl.conf
 ```conf
 # /etc/mosquitto/acl.conf
 pattern read #
-pattern write openpiste/_provision/request
-pattern write openpiste/_provision/response/+
+pattern write openpiste/_system/provision/request
+
+# the CMS, which here also fills the authenticator role
+user software-cms
+topic write openpiste/+/software/#
+topic write openpiste/_system/authenticator/#
 
 user apparatus_piste07
 topic write openpiste/+/apparatus/#
@@ -279,8 +286,8 @@ user scoresheet-device-014
 topic write openpiste/+/scoresheet/#
 ```
 
-(The CMS's own `software` publisher and any `var` publisher get the same treatment —
-one `user` stanza each, omitted here for brevity.)
+(Any `var` publisher gets the same treatment — one `user` stanza each, omitted here for
+brevity.)
 
 ## What this note doesn't cover
 

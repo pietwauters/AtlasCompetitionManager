@@ -1,9 +1,10 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// Tier A (certificate-based) provisioning exchange, docs/level2.md §30.5. Handles
-// the two reserved, non-piste-scoped topics — openpiste/_provision/request and
-// openpiste/_provision/response/{device_id} — which don't fit the normal
+// Tier A (certificate-based) provisioning exchange, OpenPiste/protocols
+// docs/deployment.md §8. Handles the two reserved, non-piste-scoped topics —
+// openpiste/_system/provision/request and
+// openpiste/_system/authenticator/response/{device_id} — which don't fit the normal
 // openpiste/{piste}/{publisher}/{type} shape lib/opp2Client.js's handleMessage
 // otherwise assumes, so this is wired in as a special case before that parsing runs.
 //
@@ -15,13 +16,17 @@ const Provisioning = require('./provisioning');
 const ROLES = ['apparatus', 'scoresheet', 'remote', 'var'];
 const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
-const REQUEST_TOPIC = 'openpiste/_provision/request';
+// Reserved topics of the deployment (deployment.md §3). RESPONSE_PREFIX is under the
+// authenticator's own namespace: the broker lets only its identity write there
+// (scripts/sync-mosquitto-scoresheet-acl.sh).
+const REQUEST_TOPIC   = 'openpiste/_system/provision/request';
+const RESPONSE_PREFIX = 'openpiste/_system/authenticator/response/';
 
 function respond(publishResponse, deviceId, body) {
   // device_id has already been validated against DEVICE_ID_RE by the caller —
   // never build this topic from unvalidated input (it would otherwise let a
   // malicious request redirect the response to an arbitrary topic).
-  publishResponse(`openpiste/_provision/response/${deviceId}`, body);
+  publishResponse(RESPONSE_PREFIX + deviceId, body);
 }
 
 function handleProvisionRequest(rawMessage, publishResponse) {

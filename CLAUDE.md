@@ -473,9 +473,11 @@ of Atlas, because it will move to its own repository: see
   checks `authenticator/` too.
 
 ### Tier A (certificate-based) device provisioning — complete, 2026-07-14/15
-Implements `docs/level2.md` §30.5: embedded/native components authenticate with a TLS
+Implements `docs/deployment.md` §8 (formerly `level2.md` §30.5): embedded/native components authenticate with a TLS
 client cert instead of Tier B's username/password, exchanged over reserved
-`openpiste/_provision/*` topics. Built and verified against real ESP32 firmware
+`openpiste/_system/*` topics (request: anyone; response: only Atlas's own identity
+`software-cms` — renamed from `openpiste/_provision/*` 2026-12-21, spec PR #71; firmware
+and broker ACL have to switch together with Atlas). Built and verified against real ESP32 firmware
 hardware — several real bugs found only by pairing an actual device (MQTT message
 fragmentation, an ACL gap blocking the response leg, a crash on first successful grant,
 a TLS-hostname mismatch, re-provisioning being permanently impossible after first pair,
@@ -786,7 +788,7 @@ static bridge can't follow, so the competition travels as data — the `competit
 field of `software/record` (mandatory, retained) and `software/match`, holding the
 competition's `code` (migration 047, editable on `competition-detail.html`, unique per
 tournament). Relays `openpiste/+/{role}/#` per publisher role, never `openpiste/+/+/+`
-(would leak `_provision/response/*` certs). Collision check = the retained §31.5
+(would relay `openpiste/_system/…`, §31.6 MUST NOT). Collision check = the retained §31.5
 tournament identity message, not a separate registry. Tested against disposable
 local brokers only — not yet against the real `mqtt.openpiste.org` (TLS) or the real
 sudo/systemctl path. Still open: generating the identity's competition list from

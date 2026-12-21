@@ -18,7 +18,7 @@
 # same per-user stanza mechanism as Tier B, just no passwd_file entry needed.
 #
 # Also carries the one global write grant an as-yet-uncertified Tier A device needs to
-# even start provisioning: openpiste/_provision/request (docs/level2.md §30.5) — must
+# even start provisioning: openpiste/_system/provision/request (deployment.md §8) — must
 # stay anonymous-writable, since a brand-new device has no credential yet by definition.
 #
 # Read access, and apparatus/remote/var publishing, stay exactly as open to anonymous
@@ -69,6 +69,15 @@ TIER_A_DEVICES=$(node -e "
 TIER_A_COUNT=$(echo "$TIER_A_DEVICES" | grep -c . || true)
 echo "$TIER_A_COUNT active Tier A certificate(s) to push."
 
+# Atlas's own identity (scripts/provision-cms-client-cert.sh). It also fills the
+# authenticator role (deployment.md §2), so it alone may publish provisioning responses.
+AUTHENTICATOR_CN="software-cms"
+if ! grep -qx "software:$AUTHENTICATOR_CN" <<< "$TIER_A_DEVICES"; then
+  echo "WARNING: Atlas has no active certificate ($AUTHENTICATOR_CN). With this ACL the" >&2
+  echo "  broker refuses its provisioning responses and its software/* messages." >&2
+  echo "  Run ./scripts/provision-cms-client-cert.sh, restart Atlas, and re-run this script." >&2
+fi
+
 echo "Rebuilding Mosquitto password file (needs sudo)..."
 TMP_PASSWD=$(mktemp)
 FIRST=1
@@ -101,7 +110,7 @@ echo "Rebuilding ACL file..."
   # anonymous connections — once a client authenticates (Tier B
   # username/password, or Tier A via use_identity_as_username), it gets *only*
   # what's inside its own "user <name>" stanza. This bit us three separate
-  # times (read access, the _provision/response delivery, and a real device
+  # times (read access, the provisioning response delivery, and a real device
   # being permanently unable to re-provision once its DB record was gone) before
   # this was understood as a pattern rather than three unrelated bugs.
   #
@@ -109,19 +118,18 @@ echo "Rebuilding ACL file..."
   # to apply to every client — anonymous AND authenticated — with zero per-user
   # repetition needed, even for a user with no stanza in this file at all. Used
   # below for every grant that's genuinely meant to be universal (read
-  # everything; the provisioning channel). Role-scoped writes
+  # everything; the provisioning request). Role-scoped writes
   # (openpiste/+/{role}/#) deliberately stay as per-user "topic" lines below —
   # that scoping is real security boundary, not incidental, and must NOT become
   # universal via "pattern".
   echo "pattern read #"
   echo ""
-  echo "# The provisioning channel MUST reach every client, anonymous or"
-  echo "# authenticated — a brand-new device is anonymous (docs/level2.md §30.5),"
-  echo "# an already-provisioned device re-requesting/renewing is authenticated,"
-  echo "# and Atlas's own OPP2 client (which publishes the response) also connects"
-  echo "# anonymously (lib/opp2Transport.js sets no username)."
-  echo "pattern write openpiste/_provision/request"
-  echo "pattern write openpiste/_provision/response/+"
+  echo "# Every client may send a provisioning request, anonymous or authenticated —"
+  echo "# a brand-new device is anonymous (deployment.md §5, §8), an already-"
+  echo "# provisioned device re-requesting/renewing is authenticated. The response"
+  echo "# is NOT universal: only the authenticator's identity may write it (see its"
+  echo "# user block below), otherwise any client could forge a grant."
+  echo "pattern write openpiste/_system/provision/request"
   echo ""
   echo "# apparatus/remote/var keep publishing exactly as before — this is the"
   echo "# anonymous backward-compat fallback (Tier A provisioning for these roles"
@@ -161,6 +169,9 @@ echo "Rebuilding ACL file..."
     [ -z "$role" ] && continue
     echo "user $cn"
     echo "topic write openpiste/+/${role}/#"
+    if [ "$cn" = "$AUTHENTICATOR_CN" ]; then
+      echo "topic write openpiste/_system/authenticator/#"
+    fi
     echo ""
   done <<< "$TIER_A_DEVICES"
 } > /tmp/atlas-scoresheet-acl.conf

@@ -19,14 +19,15 @@ The proposal and its discussion on #67 settle:
   authenticator;
 - an OpenPiste reference implementation, so CMS vendors do not have to build a CA.
 
-Still open on #67: the topic layout. The current proposal is a `_system` namespace and a
-separate `docs/deployment.md`:
+The topic layout is settled: a `_system` namespace, specified in `docs/deployment.md`
+(spec PR #71, merged 2026-12-21):
 
 - `openpiste/_system/authenticator/connection`
 - `openpiste/_system/authenticator/response/{device_id}`
 - `openpiste/_system/provision/request`
 
-Keep topic names in one configuration constant until that is decided.
+Provisioning uses the last two since 2026-12-21. The `connection` message is still to do
+(step 6).
 
 ## Decisions (Piet, 2026-12-20)
 
