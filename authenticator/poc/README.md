@@ -118,7 +118,7 @@ Scenario B on hardware: the CA, the broker's server certificate and the box's
 certificate are all made by the library, with no openssl and nothing of Atlas's CA.
 Needs the box firmware with the explicit reset (firmware `main` 951bbce or later).
 
-1. `pm2 stop atlas`, then `authenticator/poc/box-test.sh ca-test` (20 minutes by
+1. `pm2 stop atlas`, then `bash authenticator/poc/box-test.sh ca-test` (20 minutes by
    default). It makes the CA, **stops the real Mosquitto** and starts a test broker on
    1883 and 8883 with that CA, and prints a one-time ticket code. Every other client
    is disconnected while it runs.
