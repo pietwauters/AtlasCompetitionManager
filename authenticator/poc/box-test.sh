@@ -9,12 +9,17 @@
 #   box-test.sh server-cert         install a broker certificate made by the library
 #                                   (keeps a copy of the current one; restarts Mosquitto)
 #   box-test.sh restore-server-cert put the broker's previous certificate back
+#   box-test.sh ca-test [minutes]   replace the broker for a while by a test broker with
+#                                   a CA made by the library, and answer one request
+#                                   from it; Ctrl-C puts the real broker back
 #
-# MOSQ_CERTS and RESTART_CMD are for testing it elsewhere only.
+# MOSQ_CERTS, RESTART_CMD, STOP_CMD and START_CMD are for testing it elsewhere only.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MOSQ_CERTS="${MOSQ_CERTS:-/etc/mosquitto/certs}"
 RESTART_CMD="${RESTART_CMD:-sudo systemctl restart mosquitto}"
+STOP_CMD="${STOP_CMD:-sudo systemctl stop mosquitto}"
+START_CMD="${START_CMD:-sudo systemctl start mosquitto}"
 BACKUP_SUFFIX=".before-box-test"
 MODE="${1:-}"
 
@@ -61,5 +66,45 @@ case "$MODE" in
     $RESTART_CMD
     echo "Previous certificate restored and Mosquitto restarted."
     ;;
-  *) sed -n '5,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  ca-test)
+    deps
+    DIR="$DEPS/ca-test"; rm -rf "$DIR"
+    node "$HERE/box-test.js" "$LIB" ca-make "$DIR"
+    openssl verify -CAfile "$DIR/ca.crt" "$DIR/server.crt"
+    cat > "$DIR/mosquitto.conf" <<CONF
+# Test broker of box-test.sh ca-test: no access rules, it only tests TLS.
+per_listener_settings false
+persistence false
+allow_anonymous true
+log_dest file $DIR/mosquitto.log
+connection_messages true
+listener 1883
+listener 8883
+cafile $DIR/ca.crt
+certfile $DIR/server.crt
+keyfile $DIR/server.key
+require_certificate true
+use_identity_as_username true
+CONF
+    echo "Stopping the real broker for the test (every client disconnects)..."
+    $STOP_CMD
+    TEST_PID=""
+    restore() {
+      trap - EXIT INT TERM
+      [[ -n "$TEST_PID" ]] && kill "$TEST_PID" 2>/dev/null; wait 2>/dev/null || true
+      echo; echo "Test broker log, connections with a certificate:"
+      grep -a "u'" "$DIR/mosquitto.log" 2>/dev/null | tail -5 || true
+      echo "Starting the real broker again..."
+      $START_CMD && echo "Real broker running again."
+      exit 0
+    }
+    trap restore EXIT INT TERM
+    for _ in $(seq 20); do ss -ltn | grep -qE ':(1883|8883) ' || break; sleep .5; done
+    mosquitto -c "$DIR/mosquitto.conf" & TEST_PID=$!
+    for _ in $(seq 20); do grep -q 'listen socket on port 8883' "$DIR/mosquitto.log" 2>/dev/null && break; sleep .25; done
+    grep -q 'listen socket on port 8883' "$DIR/mosquitto.log" || { echo "Test broker did not start:"; tail -5 "$DIR/mosquitto.log"; exit 1; }
+    echo "Test broker running. If the box holds a certificate, reset it now (Forget credentials)."
+    node "$HERE/box-test.js" "$LIB" ca-serve "$DIR" "${2:-20}" || true
+    ;;
+  *) sed -n '5,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

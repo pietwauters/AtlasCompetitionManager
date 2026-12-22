@@ -106,8 +106,32 @@ Mosquitto on Raspberry Pi OS, `@peculiar/x509` 3.1.0.
 | 4. Library-made server certificate | **Pass.** After Mosquitto restarted with it, the same box reconnected under the same name and published (piste 6 clock every second). The firmware does not check the name yet (`skip_cert_common_name_check`), so this proves the chain, not the name check of deployment.md §12. |
 | 5. Revoke a library-made certificate on the box | Not done on hardware: the box would stay unusable until the firmware has the explicit reset. Passed in the test here. |
 | Superseding a previous certificate | Not exercised: the box was new. Uses Atlas's own `revokeCertificate`. |
-| Library-made CA | Waits for the explicit reset. |
+| Library-made CA | Ready: `box-test.sh ca-test`, below. |
 
 Pitfall seen: a box whose certificate is revoked cannot reach the broker, so it also
 cannot send a provisioning request; the request is dropped without a message. This is
 what the explicit reset (deployment.md §10) is for.
+
+### Library-made CA on a real box (`box-test.sh ca-test`)
+
+Scenario B on hardware: the CA, the broker's server certificate and the box's
+certificate are all made by the library, with no openssl and nothing of Atlas's CA.
+Needs the box firmware with the explicit reset (firmware `main` 951bbce or later).
+
+1. `pm2 stop atlas`, then `authenticator/poc/box-test.sh ca-test` (20 minutes by
+   default). It makes the CA, **stops the real Mosquitto** and starts a test broker on
+   1883 and 8883 with that CA, and prints a one-time ticket code. Every other client
+   is disconnected while it runs.
+2. On the box's `/provision` page: **Forget credentials** and type the code shown on
+   the box (or its serial port). The box reboots and connects without a certificate
+   to 1883 of the test broker.
+3. Enter the ticket code printed by the script. The script logs `PASS issued a
+   certificate from the library-made CA`.
+4. The box reconnects on 8883 and checks the broker against the CA it was just sent.
+5. Ctrl-C. The script prints the test broker's connections with a certificate
+   (`u'apparatus-esp32-…'` = pass), stops it and starts the real Mosquitto again.
+6. The box now holds the test CA, so it cannot reach the real broker: Forget
+   credentials again and provision it with a normal Atlas ticket (`pm2 start atlas`).
+
+Tested here with a simulated box: grant, CA match, the broker's name checked against
+the received CA, a publish over 8883, the code used only once, Ctrl-C restores.

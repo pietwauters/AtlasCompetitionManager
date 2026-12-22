@@ -11,6 +11,12 @@
 //   node box-test.js <path to @peculiar/x509> server-cert <out dir>
 //     Writes a broker server certificate made by the library and signed by Atlas's
 //     CA, for box-test.sh to install.
+//   node box-test.js <path to @peculiar/x509> ca-make <dir>
+//     Makes a new CA and a broker server certificate, both by the library, with no
+//     openssl and nothing of Atlas's CA (scenario B of the PoC, for a real box).
+//   node box-test.js <path to @peculiar/x509> ca-serve <dir> [minutes]
+//     Answers one Tier A request with a certificate from that CA, on the test broker
+//     box-test.sh starts. Uses its own ticket code; Atlas's database is not touched.
 //
 // Everything it issues is recorded exactly as authenticator/provisioning.js does, so
 // the pairing page, the ACL script and revocation keep working afterwards.
@@ -198,7 +204,105 @@ async function serverCert(outDir) {
   console.log(`server certificate by the library: SAN ${[...names, ...ips].join(', ')}`);
 }
 
+// ── Scenario B on a real box: a CA made by the library ──────────────────────────
+function sanList() {
+  const names = new Set(['openpiste.local', 'localhost', os.hostname(), `${os.hostname()}.local`]);
+  const ips = new Set(['127.0.0.1']);
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) ips.add(a.address);
+  return [...[...names].map((value) => ({ type: 'dns', value })), ...[...ips].map((value) => ({ type: 'ip', value }))];
+}
+const randomSerial = () => nodeCrypto.randomBytes(8).toString('hex').replace(/^[89a-f]/, '1');
+
+async function caMake(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const caKeys = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const ca = await x509.X509CertificateGenerator.createSelfSigned({
+    serialNumber: randomSerial(), name: 'O=OpenPiste, CN=Box test CA (library)', keys: caKeys,
+    notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 30 * DAY), signingAlgorithm: ALG,
+    extensions: [
+      new x509.BasicConstraintsExtension(true, undefined, true),
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
+      await x509.SubjectKeyIdentifierExtension.create(caKeys.publicKey),
+    ],
+  });
+  const srvKeys = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const srv = await x509.X509CertificateGenerator.create({
+    serialNumber: randomSerial(), subject: 'O=OpenPiste, CN=openpiste.local', issuer: ca.subject,
+    notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 30 * DAY),
+    publicKey: srvKeys.publicKey, signingKey: caKeys.privateKey, signingAlgorithm: ALG,
+    extensions: [
+      new x509.BasicConstraintsExtension(false),
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature, true),
+      new x509.ExtendedKeyUsageExtension(['1.3.6.1.5.5.7.3.1']),
+      new x509.SubjectAlternativeNameExtension(sanList()),
+      await x509.SubjectKeyIdentifierExtension.create(srvKeys.publicKey),
+      await x509.AuthorityKeyIdentifierExtension.create(ca.publicKey),
+    ],
+  });
+  fs.writeFileSync(path.join(dir, 'ca.crt'), ca.toString('pem'));
+  fs.writeFileSync(path.join(dir, 'ca.key'), await exportPkcs8Pem(caKeys.privateKey), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'server.crt'), srv.toString('pem'));
+  fs.writeFileSync(path.join(dir, 'server.key'), await exportPkcs8Pem(srvKeys.privateKey), { mode: 0o600 });
+  const fp = nodeCrypto.createHash('sha256').update(Buffer.from(ca.rawData)).digest('hex');
+  console.log(`library-made CA and server certificate in ${dir}\n  CA fingerprint ${fp}`);
+}
+
+async function caServe(dir, minutes) {
+  const mqtt = require('mqtt');
+  const caPem = fs.readFileSync(path.join(dir, 'ca.crt'), 'utf8');
+  const caCert = new x509.X509Certificate(caPem);
+  const caKey = await subtle.importKey('pkcs8', pemToDer(fs.readFileSync(path.join(dir, 'ca.key'), 'utf8')),
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  let code = String(nodeCrypto.randomInt(0, 1000000)).padStart(6, '0');
+  console.log(`\n  Ticket code for role apparatus:  ${code}   (for this test broker only)\n`);
+  const client = mqtt.connect('mqtt://localhost:1883', {
+    clientId: 'box-test-ca-' + nodeCrypto.randomBytes(3).toString('hex'), reconnectPeriod: 2000 });
+  let seq = 0;
+  const respond = (deviceId, body) => client.publish(RESPONSE_PREFIX + deviceId,
+    JSON.stringify({ protocol: 'OPP2', version: '1.0', seq: ++seq, ts: Date.now(), ...body }), { qos: 1 });
+  client.on('connect', () => { log('connected to the test broker; waiting for a request'); client.subscribe(REQUEST_TOPIC, { qos: 1 }); });
+  client.on('error', (e) => log('MQTT error:', e.message));
+  client.on('message', async (topic, raw) => {
+    let p; try { p = JSON.parse(raw.toString()); } catch { return; }
+    const { role, device_id: deviceId, csr } = p;
+    if (!DEVICE_ID_RE.test(deviceId || '')) return;
+    log(`request from ${deviceId}, role ${role}`);
+    if (!code || p.code !== code || role !== 'apparatus' || !csr) {
+      log('  denied: invalid code');
+      return respond(deviceId, { status: 'denied', reason: 'invalid_or_expired_code' });
+    }
+    try {
+      const req = new x509.Pkcs10CertificateRequest(csr);
+      if (!(await req.verify())) throw new Error('CSR signature invalid');
+      const cert = await x509.X509CertificateGenerator.create({
+        serialNumber: randomSerial(), subject: `O=OpenPiste, CN=${role}-${deviceId}`, issuer: caCert.subject,
+        notBefore: new Date(Date.now() - 60000), notAfter: new Date(Date.now() + 30 * DAY),
+        publicKey: req.publicKey, signingKey: caKey, signingAlgorithm: ALG,
+        extensions: [ // the component profile of deployment.md §12
+          new x509.BasicConstraintsExtension(false),
+          new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature),
+          new x509.ExtendedKeyUsageExtension(['1.3.6.1.5.5.7.3.2']),
+          await x509.SubjectKeyIdentifierExtension.create(req.publicKey),
+          await x509.AuthorityKeyIdentifierExtension.create(caCert.publicKey),
+        ],
+      });
+      code = null; // single use
+      respond(deviceId, { status: 'granted', role, cert: cert.toString('pem'), ca_cert: caPem });
+      log(`  PASS issued a certificate from the library-made CA for CN ${role}-${deviceId}; granted.`);
+      log('  The box should now reconnect on port 8883 and verify the broker against this CA.');
+      log('  Ctrl-C when done: the real broker is started again.');
+    } catch (e) {
+      log('  FAIL', e.message);
+      respond(deviceId, { status: 'denied', reason: 'signing_failed' });
+    }
+  });
+  setTimeout(() => { log(`stopping after ${minutes} minutes`); process.exit(0); }, minutes * 60000);
+}
+
 (MODE === 'serve' ? serve(Number(ARG) || 15)
   : MODE === 'server-cert' ? serverCert(ARG)
-  : Promise.reject(new Error('mode must be serve or server-cert')))
+  : MODE === 'ca-make' ? caMake(ARG)
+  : MODE === 'ca-serve' ? caServe(ARG, Number(process.argv[5]) || 20)
+  : Promise.reject(new Error('mode must be serve, server-cert, ca-make or ca-serve')))
   .catch((e) => { console.error(e.message); process.exit(1); });
