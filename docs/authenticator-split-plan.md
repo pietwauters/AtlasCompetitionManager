@@ -188,8 +188,10 @@ Each step leaves a working system and is tested on the Pi before the next one.
    CRL on its own; OpenSSL and Mosquitto 2.0.18 accept the certificates, and the CRL
    makes Mosquitto refuse the revoked device. Four things to handle (CRL PEM label,
    `reflect-metadata` polyfill, Node ≥ 20.19, CRL number by hand): see the PoC's
-   README. Still to test on a real box: an mbedtls CSR from the firmware, and the box
-   accepting a library-made CA and server certificate.
+   README. **Real box, 2026-12-22:** an mbedtls CSR from the firmware is signed by the
+   library, and the box accepts a library-made server certificate
+   (`authenticator/poc/box-test.sh`, results in the PoC's README). Still to test: the
+   box accepting a library-made CA, which needs the firmware's explicit reset first.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform

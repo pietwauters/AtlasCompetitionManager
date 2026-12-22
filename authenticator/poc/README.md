@@ -50,9 +50,9 @@ Things to handle when this goes into the authenticator:
    NodeSource; Node 20 reached end of life in April 2026, so move to 22 or 24.
 4. There is no class for the CRL number extension; `poc.js` builds it by hand.
 
-**Not tested:** a CSR made by the ESP32 firmware (mbedtls) — `openssl` CSRs stand in
-for it — and the box accepting a library-made CA and server certificate. Both need a
-real device.
+**Tested on a real box since:** a CSR made by the ESP32 firmware (mbedtls), and the box
+accepting a library-made server certificate; see "Real-box test" below. Still to test:
+the box accepting a library-made CA.
 
 ## Real-box test
 
@@ -93,3 +93,21 @@ Session, on the Pi, from the Atlas folder, with one box that may be re-provision
 
 Tested here first (2026-12-22) with a temporary Mosquitto, a throwaway CA, an
 `openssl` CSR in place of the box, and Atlas's real code: all of steps 2–6 pass.
+
+### Results on the Pi (2026-12-22)
+
+ESP32 scoring device with firmware `main` 9eeee83, Atlas `test/pi-provisioning`,
+Mosquitto on Raspberry Pi OS, `@peculiar/x509` 3.1.0.
+
+| Step | Result |
+|---|---|
+| 2. Sign the box's CSR | **Pass.** The library parsed and verified the mbedtls CSR (ECDSA P-256) and issued serial 1003, `CN=apparatus-esp32-1C692094F6B4`, clientAuth; `openssl verify` against Atlas's CA OK. |
+| 3. Box connects with it | **Pass.** Mosquitto log, 2 s after the grant: `New client connected … u'apparatus-esp32-1C692094F6B4'`; the box publishes. |
+| 4. Library-made server certificate | **Pass.** After Mosquitto restarted with it, the same box reconnected under the same name and published (piste 6 clock every second). The firmware does not check the name yet (`skip_cert_common_name_check`), so this proves the chain, not the name check of deployment.md §12. |
+| 5. Revoke a library-made certificate on the box | Not done on hardware: the box would stay unusable until the firmware has the explicit reset. Passed in the test here. |
+| Superseding a previous certificate | Not exercised: the box was new. Uses Atlas's own `revokeCertificate`. |
+| Library-made CA | Waits for the explicit reset. |
+
+Pitfall seen: a box whose certificate is revoked cannot reach the broker, so it also
+cannot send a provisioning request; the request is dropped without a message. This is
+what the explicit reset (deployment.md §10) is for.
