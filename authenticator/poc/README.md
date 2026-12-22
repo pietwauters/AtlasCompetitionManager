@@ -53,3 +53,43 @@ Things to handle when this goes into the authenticator:
 **Not tested:** a CSR made by the ESP32 firmware (mbedtls) — `openssl` CSRs stand in
 for it — and the box accepting a library-made CA and server certificate. Both need a
 real device.
+
+## Real-box test
+
+`box-test.sh` and `box-test.js` test the two open points on the Pi, with a real box
+and Atlas's real CA, database and broker. The library signs; everything else
+(tickets, the database, `index.txt`, superseding the previous certificate) is done as
+`authenticator/provisioning.js` does it, so the pairing page, the ACL script and
+revocation keep working afterwards. The library is installed in
+`~/.cache/atlas-box-test`, not in Atlas.
+
+**Not covered yet:** a CA made by the library. A box that receives a certificate from
+another CA can no longer reach this broker, and without the explicit reset
+(deployment.md §10) it cannot be provisioned again either. That test waits for the
+reset in the firmware.
+
+Session, on the Pi, from the Atlas folder, with one box that may be re-provisioned:
+
+1. `pm2 stop atlas`: otherwise Atlas answers the box too.
+2. `bash authenticator/poc/box-test.sh serve`: prints a ticket code and waits (15
+   minutes). Enter the code on the box's `/provision` page. Expected: `PASS library
+   parsed and verified the box's CSR`, `PASS issued serial …`, `granted`; if the box
+   had a certificate, also `superseded and revoked the box's previous certificate`.
+   Stop with Ctrl-C.
+3. `./scripts/sync-mosquitto-scoresheet-acl.sh`; and `./scripts/sync-mosquitto-tier-a.sh`
+   if a previous certificate was revoked in step 2. Check the box publishes
+   (`mosquitto_sub -h localhost -v -t 'openpiste/+/apparatus/#'`).
+4. `bash authenticator/poc/box-test.sh server-cert`: installs a broker certificate
+   made by the library (signed by Atlas's CA, SAN `openpiste.local`, the Pi's names
+   and addresses), keeps the current one as `server.{crt,key}.before-box-test`, and
+   restarts Mosquitto. Check the box reconnects and publishes. Browsers have to
+   accept the new certificate on port 9002 again, unless Atlas's CA is installed.
+5. `pm2 start atlas`, then revoke the box on the pairing page and run
+   `./scripts/sync-mosquitto-tier-a.sh`: the box must be refused. This checks that
+   Atlas revokes a certificate the library issued. Provision the box again with a
+   normal ticket afterwards.
+6. `bash authenticator/poc/box-test.sh restore-server-cert` puts the previous broker
+   certificate back, or keep the new one.
+
+Tested here first (2026-12-22) with a temporary Mosquitto, a throwaway CA, an
+`openssl` CSR in place of the box, and Atlas's real code: all of steps 2–6 pass.
