@@ -88,14 +88,28 @@ use_identity_as_username true
 CONF
     echo "Stopping the real broker for the test (every client disconnects)..."
     $STOP_CMD
-    TEST_PID=""
+    TEST_PID="" KEEP_PID=""
+    # Keep sudo's password cached for the whole test, so that starting the real broker
+    # at the end never waits for a password (seen 2026-12-23: the test ran past sudo's
+    # 15 minutes and the broker stayed stopped).
+    if [[ "$START_CMD" == sudo* ]]; then
+      ( while sudo -n -v 2>/dev/null; do sleep 60; done ) & KEEP_PID=$!
+    fi
     restore() {
-      trap - EXIT INT TERM
-      [[ -n "$TEST_PID" ]] && kill "$TEST_PID" 2>/dev/null; wait 2>/dev/null || true
+      trap '' INT TERM # a second Ctrl-C must not break off the restart
+      trap - EXIT
+      set +e
+      [[ -n "$KEEP_PID" ]] && kill "$KEEP_PID" 2>/dev/null
+      [[ -n "$TEST_PID" ]] && kill "$TEST_PID" 2>/dev/null
+      wait 2>/dev/null
       echo; echo "Test broker log, connections with a certificate:"
-      grep -a "u'" "$DIR/mosquitto.log" 2>/dev/null | tail -5 || true
+      grep -a "u'" "$DIR/mosquitto.log" 2>/dev/null | tail -5 || echo "  (none)"
       echo "Starting the real broker again..."
-      $START_CMD && echo "Real broker running again."
+      if $START_CMD; then
+        echo "Real broker running again."
+      else
+        echo "*** The real broker could NOT be started. Run:  sudo systemctl start mosquitto ***"
+      fi
       exit 0
     }
     trap restore EXIT INT TERM
