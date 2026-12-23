@@ -205,8 +205,10 @@ Each step leaves a working system and is tested on the Pi before the next one.
      `scripts/generate-tls-cert.sh` (the CA and the broker's certificate) still uses
      openssl: that belongs to installation (step 5).
      Tested in a worktree (fresh CA, import of an old `ca-db/`, grant, superseding,
-     revocation, purge, CMS certificate, pruning, a real Mosquitto with the CRL); not
-     yet on the Pi.
+     revocation, purge, CMS certificate, pruning, a real Mosquitto with the CRL).
+     **Tested on the Pi 2026-12-23** (branch `test/pi-provisioning`): the import of the
+     existing `ca-db/` (next serial 1005, 3 revocations), a grant to a real box
+     (serial 1005), and revoking it.
    - **2b. Own database** — the tables above move out of `atlas.db`.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
