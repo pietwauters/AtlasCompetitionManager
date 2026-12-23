@@ -244,7 +244,7 @@ sudo -u "$APP_USER" node "$APP_DIR/scripts/issue-cms-certificate.js" 2>&1 | sed 
 # Pushing these to Mosquitto only makes sense if the broker is on this same
 # host — see scripts/install-broker-cert.sh for the separate-hardware case,
 # same reasoning applies here. Re-run is safe: the sync script fully
-# regenerates the ACL/passwd files from Atlas's DB each time (this also picks
+# regenerates the ACL/passwd files from the authenticator's DB each time (this also picks
 # up the CMS certificate above, since it reads tier_a_certificates
 # generically — no separate call needed for it).
 if command -v mosquitto &>/dev/null; then
@@ -262,7 +262,7 @@ if command -v mosquitto &>/dev/null; then
 else
   echo ""
   echo "  !! Mosquitto not found on this host — scoresheet MQTT credentials and any"
-  echo "     CMS/Tier A certificate were generated in Atlas's own database but not"
+  echo "     CMS/Tier A certificate were generated in the authenticator's database but not"
   echo "     pushed to any broker yet. Once your broker is reachable (locally or on"
   echo "     separate hardware, per scripts/install-broker-cert.sh), run:"
   echo "       ./scripts/sync-mosquitto-scoresheet-acl.sh"

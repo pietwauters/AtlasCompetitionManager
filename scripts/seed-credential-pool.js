@@ -15,5 +15,5 @@ if (stats.total > 0) {
 }
 
 const created = Pairing.createPoolBatch(10);
-console.log(`Created ${created.length} scoresheet MQTT credential(s) in Atlas's own database.`);
+console.log(`Created ${created.length} scoresheet MQTT credential(s) in the authenticator's database.`);
 console.log('Run scripts/sync-mosquitto-scoresheet-acl.sh to push them to Mosquitto.');
