@@ -47,9 +47,10 @@ fi
 echo "Issuing Atlas's own Tier A client certificate (CN=software-cms)..."
 node -e "
   const { Provisioning } = require('$DIR/authenticator');
-  const { serial } = Provisioning.issueCmsCertificate();
-  console.log('  Issued, serial ' + serial + '.');
-  console.log('  Written to $DIR/data/tls/software-client.{key,crt}.');
+  Provisioning.issueCmsCertificate().then(({ serial }) => {
+    console.log('  Issued, serial ' + serial + '.');
+    console.log('  Written to $DIR/data/tls/software-client.{key,crt}.');
+  }).catch((e) => { console.error(e.message); process.exit(1); });
 "
 
 echo ""

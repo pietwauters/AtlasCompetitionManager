@@ -8,7 +8,7 @@
 # whatever user runs them — normally the same unprivileged user the Atlas server
 # itself runs as. If a browser-triggered "refresh CRL" button ran that whole
 # script under `sudo`, those two steps would run as root too and leave
-# data/tls/ca.crl (and the ca-db/ index it's derived from) root-owned, breaking
+# data/tls/ca.crl root-owned, breaking
 # every future non-sudo write by the Atlas process. This script never touches
 # data/tls/ for writing — only reads ca.crl to copy it into /etc/mosquitto/certs
 # — so it's safe to grant NOPASSWD sudo on the whole file: authenticator/provisioning.js
