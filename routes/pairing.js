@@ -87,7 +87,7 @@ router.post('/devices/purge-revoked', (req, res) => {
 router.post('/tier-a/tickets', (req, res) => {
   const { role, deviceLabel } = req.body || {};
   try {
-    const ticket = Provisioning.createTicket(role, deviceLabel, req.session.user.id);
+    const ticket = Provisioning.createTicket(role, deviceLabel, req.session.user.username);
     res.json(ticket);
   } catch (err) {
     res.status(400).json({ error: err.message });

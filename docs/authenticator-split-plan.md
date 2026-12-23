@@ -209,7 +209,19 @@ Each step leaves a working system and is tested on the Pi before the next one.
      **Tested on the Pi 2026-12-23** (branch `test/pi-provisioning`): the import of the
      existing `ca-db/` (next serial 1005, 3 revocations), a grant to a real box
      (serial 1005), and revoking it.
-   - **2b. Own database** — the tables above move out of `atlas.db`.
+   - **2b. Own database** — `data/authenticator/authenticator.db` (its own folder,
+     so step 3 only changes the owner of one folder), with its own migrations in
+     `authenticator/migrations/`. On first use the authenticator copies its rows from
+     `atlas.db` once (Tier B credentials, tickets, certificates, and 2a's counters and
+     revocations) and records that it did; `atlas.db` is only read and keeps its old
+     tables as a backup. `tier_a_tickets.created_by` is now a text label (the CMS
+     user's name), since the users table belongs to Atlas. Nothing under
+     `authenticator/` requires Atlas code any more; the one link left is that
+     one-time import. The ACL script reads the new database, and the failover bundle
+     carries it (an older bundle restores too: the import then runs again from the
+     restored `atlas.db`). Tested in a worktree (fresh installation, upgrade from 2a,
+     six processes opening a new database at once); not yet on the Pi. The failover
+     scripts are not tested.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform

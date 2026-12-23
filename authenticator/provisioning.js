@@ -116,7 +116,8 @@ async function _recordAndSupersede({ serial, deviceId, role, deviceLabel, certPe
 const Provisioning = {
   // Operator side — mirrors authenticator/pairing.js's old ticket-code shape, scoped to a
   // single publisher role per docs/level2.md §30.5 ("role" field, never "software").
-  createTicket(role, deviceLabel, createdByUserId) {
+  // createdBy: who issues it, as a label (the CMS user's name).
+  createTicket(role, deviceLabel, createdBy) {
     if (!ROLES.includes(role)) throw new Error(`Invalid role: ${role}`);
     let code;
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -124,7 +125,7 @@ const Provisioning = {
       if (!stmtFindLiveByCode.get(code)) break;
     }
     const { lastInsertRowid } = stmtInsertTicket.run({
-      code, role, deviceLabel: deviceLabel || null, createdBy: createdByUserId,
+      code, role, deviceLabel: deviceLabel || null, createdBy: createdBy || null,
       ttl: `+${TICKET_TTL_MINUTES} minutes`,
     });
     return { id: lastInsertRowid, code, role, ttlMinutes: TICKET_TTL_MINUTES };

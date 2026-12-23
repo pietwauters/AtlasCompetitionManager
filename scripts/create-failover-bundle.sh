@@ -24,6 +24,11 @@
 #                authenticator_revocations), so they come along with it. An old
 #                ca-db/ (OpenSSL's CA database, used before 2026-12) still comes along
 #                in tls/: a standby that never ran the new code imports it once.
+#   authenticator.db — the authenticator's own database (data/authenticator/,
+#                since 2026-12): tickets, issued certificates, Tier B credentials, the
+#                CA's serial/CRL numbers and revocations. Snapshotted like atlas.db.
+#                (Plan step 5 splits this into an authenticator bundle and an Atlas
+#                bundle; until then both travel together.)
 #   manifest.txt — created_at/hostname/git commit, so restore-failover-bundle.sh (and
 #                a human) can sanity-check which bundle they're about to restore.
 #
@@ -45,6 +50,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB_PATH="$DIR/data/atlas.db"
 TLS_DIR="$DIR/data/tls"
+AUTH_DB_PATH="$DIR/data/authenticator/authenticator.db"
 OUTPUT="${1:-atlas-failover-$(date +%Y%m%d-%H%M%S).7z}"
 
 if ! command -v 7z &>/dev/null; then
@@ -75,6 +81,12 @@ trap 'rm -rf "$TMPDIR"' EXIT
 
 echo "Snapshotting data/atlas.db (live, consistent — safe while the server is running)..."
 sqlite3 "$DB_PATH" ".backup '$TMPDIR/atlas.db'"
+FILES=("$TMPDIR/atlas.db")
+if [[ -f "$AUTH_DB_PATH" ]]; then
+  echo "Snapshotting data/authenticator/authenticator.db..."
+  sqlite3 "$AUTH_DB_PATH" ".backup '$TMPDIR/authenticator.db'"
+  FILES+=("$TMPDIR/authenticator.db")
+fi
 
 echo "Copying data/tls/ (CA + all issued certificates)..."
 cp -a "$TLS_DIR" "$TMPDIR/tls"
@@ -88,7 +100,7 @@ EOF
 
 echo "Creating encrypted archive (AES-256, encrypted filenames) — you'll be asked for"
 echo "a password twice; the standby will need the same password to restore it:"
-7z a -p -mhe=on -mx=5 "$OUTPUT" "$TMPDIR"/atlas.db "$TMPDIR"/tls "$TMPDIR"/manifest.txt >/dev/null
+7z a -p -mhe=on -mx=5 "$OUTPUT" "${FILES[@]}" "$TMPDIR"/tls "$TMPDIR"/manifest.txt >/dev/null
 
 echo ""
 echo "Done: $OUTPUT"

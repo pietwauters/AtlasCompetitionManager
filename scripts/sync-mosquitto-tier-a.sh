@@ -20,7 +20,7 @@
 #      Tier A is additive on its own already-existing listener, not a breaking change.
 #   3. Pushes the current (now-pruned) data/tls/ca.crl to the broker. Run this
 #      again any time after authenticator/provisioning.js's revokeCertificate
-#      regenerates the CRL — same "revoke is logical in Atlas's DB until this runs"
+#      regenerates the CRL — same "revoke is logical in the authenticator's DB until this runs"
 #      two-step shape as Tier B (see scripts/sync-mosquitto-scoresheet-acl.sh's own
 #      revoke note).
 #

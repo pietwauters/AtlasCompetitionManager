@@ -6,8 +6,9 @@
 // docs/authenticator-split-plan.md. Atlas uses it only through this file.
 //
 // Licensed MIT, unlike the rest of Atlas (GPLv3), so it can move to its own
-// repository. Nothing under authenticator/ may require Atlas code, except
-// authenticator/db.js until the authenticator has its own database.
+// repository. Nothing under authenticator/ may require Atlas code. Its data lives
+// in its own database (authenticator/db.js); the only link left is the one-time
+// import of that data from Atlas's data/atlas.db.
 const Provisioning = require('./provisioning');
 const Pairing = require('./pairing');
 const { REQUEST_TOPIC, handleProvisionRequest } = require('./mqttProvisioning');
