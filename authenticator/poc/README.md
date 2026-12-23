@@ -106,7 +106,7 @@ Mosquitto on Raspberry Pi OS, `@peculiar/x509` 3.1.0.
 | 4. Library-made server certificate | **Pass.** After Mosquitto restarted with it, the same box reconnected under the same name and published (piste 6 clock every second). The firmware does not check the name yet (`skip_cert_common_name_check`), so this proves the chain, not the name check of deployment.md §12. |
 | 5. Revoke a library-made certificate on the box | Not done on hardware: the box would stay unusable until the firmware has the explicit reset. Passed in the test here. |
 | Superseding a previous certificate | Not exercised: the box was new. Uses Atlas's own `revokeCertificate`. |
-| Library-made CA | Ready: `box-test.sh ca-test`, below. |
+| Library-made CA | **Pass** (2026-12-23), see below. |
 
 Pitfall seen: a box whose certificate is revoked cannot reach the broker, so it also
 cannot send a provisioning request; the request is dropped without a message. This is
@@ -135,3 +135,26 @@ Needs the box firmware with the explicit reset (firmware `main` 951bbce or later
 
 Tested here with a simulated box: grant, CA match, the broker's name checked against
 the received CA, a publish over 8883, the code used only once, Ctrl-C restores.
+
+#### Result on the Pi (2026-12-23)
+
+Box `esp32-EC626074E28C`, firmware `main` 951bbce (explicit reset), reset with
+Forget credentials and the code from its serial port.
+
+| Step | Result |
+|---|---|
+| Grant from the library-made CA | **Pass.** `PASS issued a certificate from the library-made CA for CN apparatus-esp32-EC626074E28C; granted.` |
+| Box trusts the library-made CA and connects on 8883 | **Pass.** Test broker log: `New client connected from 10.154.1.142 … as Piste_003 (p2, c1, k5, u'apparatus-esp32-EC626074E28C')`. The name check is still skipped by the firmware. |
+| Back to the real broker | Forget credentials again and a normal Atlas ticket (serial 1004): works. |
+
+So the whole chain — CA, broker server certificate, device certificate — can be made
+by `@peculiar/x509` without openssl, and a real ESP32 accepts it.
+
+Seen during this test, both fixed since:
+- After Ctrl-C the real Mosquitto stayed stopped: the test ran longer than sudo keeps
+  its password, and the restart waited for it. `ca-test` now keeps sudo's password
+  cached during the test, finishes the restart even after a second Ctrl-C, and says so
+  plainly if the broker could not be started.
+- A box with a certificate that lost the broker could end up sending TLS to port 1883
+  for ever ("protocol error" every 3 s in the Mosquitto log): the firmware's mDNS
+  broker search switched address with the plain port. Fixed in firmware `main` 22252f6.
