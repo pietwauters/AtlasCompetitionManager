@@ -220,8 +220,8 @@ Each step leaves a working system and is tested on the Pi before the next one.
      one-time import. The ACL script reads the new database, and the failover bundle
      carries it (an older bundle restores too: the import then runs again from the
      restored `atlas.db`). Tested in a worktree (fresh installation, upgrade from 2a,
-     six processes opening a new database at once); not yet on the Pi. The failover
-     scripts are not tested.
+     six processes opening a new database at once, the failover bundle with and
+     without the new database); not yet on the Pi.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform
