@@ -29,7 +29,9 @@ function respond(publishResponse, deviceId, body) {
   publishResponse(RESPONSE_PREFIX + deviceId, body);
 }
 
-function handleProvisionRequest(rawMessage, publishResponse) {
+// Asynchronous (signing is), and never rejects: every error ends in a response or
+// a log line, so the MQTT message handler needs no error handling of its own.
+async function handleProvisionRequest(rawMessage, publishResponse) {
   let payload;
   try { payload = JSON.parse(rawMessage.toString()); }
   catch { return; }
@@ -50,9 +52,10 @@ function handleProvisionRequest(rawMessage, publishResponse) {
 
   let result;
   try {
-    result = Provisioning.signCertificate({ code, role, deviceId, deviceLabel, csrPem: csr });
+    result = await Provisioning.signCertificate({ code, role, deviceId, deviceLabel, csrPem: csr });
   } catch (err) {
     console.error(`[OPP2] Tier A provisioning error for ${deviceId}:`, err.message);
+    // Includes a malformed CSR or one whose signature does not verify.
     return respond(publishResponse, deviceId, { status: 'denied', reason: 'signing_failed' });
   }
 

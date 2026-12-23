@@ -16,14 +16,14 @@
 #                the server is up; does not lock out writers the way a raw `cp` of a
 #                WAL-mode database file could).
 #   tls/       — the *entire* data/tls/ directory verbatim: ca.key, ca.crt, ca.crl,
-#                server.key/crt, software-client.key/crt, and ca-db/ (OpenSSL's CA
-#                bookkeeping — index.txt/serial/crlnumber). Copying this wholesale,
+#                server.key/crt, software-client.key/crt. Copying this wholesale,
 #                rather than reissuing certs on the standby, is what lets every
 #                already-paired device (apparatus, e-scoresheets) keep trusting the
-#                standby with zero re-pairing. ca-db/ specifically must come along too
-#                — without it, certificate serial numbers and revocation history would
-#                reset, which is wrong even though tier_a_certificates.revoked_at in
-#                the DB still remembers the fact of each revocation.
+#                standby with zero re-pairing. The CA's serial and CRL numbers and
+#                its revocations are in atlas.db (authenticator_ca_counters,
+#                authenticator_revocations), so they come along with it. An old
+#                ca-db/ (OpenSSL's CA database, used before 2026-12) still comes along
+#                in tls/: a standby that never ran the new code imports it once.
 #   manifest.txt — created_at/hostname/git commit, so restore-failover-bundle.sh (and
 #                a human) can sanity-check which bundle they're about to restore.
 #
