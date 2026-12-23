@@ -220,7 +220,11 @@ Each step leaves a working system and is tested on the Pi before the next one.
      carries it (an older bundle restores too: the import then runs again from the
      restored `atlas.db`). Tested in a worktree (fresh installation, upgrade from 2a,
      six processes opening a new database at once, the failover bundle with and
-     without the new database); not yet on the Pi.
+     without the new database).
+     **Tested on the Pi 2026-12-23** (branch `test/pi-provisioning`): the one-time
+     import (10 credentials, 9 tickets, 6 certificates, the counters and 4
+     revocations; no second import after a restart), a grant to a real box
+     continuing at serial 1006, the ACL script, and revoking it.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform
