@@ -361,7 +361,7 @@ module.exports = {
     // stage's overall [firstStart, lastEnd] window is exactly that unit's window.
     const stageWindows = stages.map(s => {
       const rs = resultsByStageId.get(s.id) || [];
-      return { id: s.id, start: rs[0]?.start, end: rs[rs.length - 1]?.end };
+      return { id: s.id, start: rs[0]?.start, end: rs[rs.length - 1]?.end, pistes: rs[0]?.pistesUsed?.length };
     });
     const shortfalls = computeShortfalls(stages, stageWindows, plan.abstract_referee_count);
 

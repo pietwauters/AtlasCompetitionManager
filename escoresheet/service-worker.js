@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v14';
+const CACHE_VERSION = 'v19';
 const CACHE_NAME = `escoresheet-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
@@ -9,6 +9,8 @@ const CORE_ASSETS = [
   '/escoresheet/manifest.json',
   '/escoresheet/css/app.css',
   '/escoresheet/js/app.js',
+  '/escoresheet/js/vendor/mqtt.min.js',
+  '/escoresheet/data/reasons.json',
   '/escoresheet/icons/icon-192.png',
   '/escoresheet/icons/icon-512.png',
   '/escoresheet/icons/icon-512-maskable.png',
@@ -34,6 +36,15 @@ self.addEventListener('activate', (event) => {
 // trip on every load, per the whole point of this app.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  // Every page load is the one-page app, whatever query string the launcher
+  // or a link added, so it must open from cache even when the server is down.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.match('/escoresheet/index.html').then((cached) => cached || fetch(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

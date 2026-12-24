@@ -122,7 +122,9 @@ function opp2Core() {
             const phPools = await fetch(`/api/phases/${ph.id}/pools`).then(r => r.json()).catch(() => []);
             for (const p of phPools) {
               pools.push({ ...p, competition_name: c.name, competition_id: c.id,
-                           phase_status: ph.status, weapon: c.weapon, gender: c.gender });
+                           phase_status: ph.status, phase_order: ph.phase_order,
+                           flight_buffer_minutes: ph.flight_buffer_minutes || 0,
+                           weapon: c.weapon, gender: c.gender });
             }
           } else if (ph.type === 'de') {
             const stage = ph.status === 'skeleton'

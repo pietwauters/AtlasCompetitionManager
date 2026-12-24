@@ -15,28 +15,81 @@ function updateOnlineStatus() {
   setText('status-online', navigator.onLine ? 'Online' : 'Offline');
 }
 
+// The shell is served cache-first, so a new version only shows after a reload.
+// Check for one on every open/return to the app (installed iOS apps rarely do
+// this on their own) and offer the reload instead of waiting for the next launch.
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) {
     setText('status-sw', 'Not supported by this browser');
     return;
   }
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) document.getElementById('update-banner').hidden = false;
+  });
+  document.getElementById('update-reload-button').addEventListener('click', () => location.reload());
   try {
     const reg = await navigator.serviceWorker.register('service-worker.js');
     setText('status-sw', reg.active ? 'Active' : 'Registered, installing…');
-    reg.addEventListener('updatefound', () => setText('status-sw', 'Updating…'));
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      setText('status-sw', 'Updating…');
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'activated') setText('status-sw', 'Active');
+        else if (worker.state === 'redundant' && !reg.active) setText('status-sw', 'Install failed — reload to retry');
+      });
+    });
+    const checkForUpdate = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
   } catch (err) {
     setText('status-sw', `Registration failed: ${err.message}`);
   }
 }
 
+function defaultBrokerUrl() {
+  return `wss://${location.hostname}:9002`;
+}
+
+// Accepts a full ws(s):// URL, or a bare host[:port], which gets wss:// and
+// the standard OPP2 browser port 9002.
+function normalizeBrokerUrl(input) {
+  const v = input.trim();
+  if (!v) return null;
+  if (/^wss?:\/\//i.test(v)) return v;
+  return /:\d+$/.test(v) ? `wss://${v}` : `wss://${v}:9002`;
+}
+
+function brokerUrl() {
+  return localStorage.getItem('escoresheet.brokerUrl') || defaultBrokerUrl();
+}
+
+function initBrokerUI() {
+  const input = document.getElementById('broker-input');
+  input.placeholder = defaultBrokerUrl();
+  input.value = localStorage.getItem('escoresheet.brokerUrl') || '';
+  setText('status-broker', brokerUrl());
+  input.addEventListener('change', () => {
+    const url = normalizeBrokerUrl(input.value);
+    if (url) localStorage.setItem('escoresheet.brokerUrl', url);
+    else localStorage.removeItem('escoresheet.brokerUrl');
+    input.value = url || '';
+    setText('status-broker', brokerUrl());
+  });
+}
+
 function renderPairedState() {
   const label = localStorage.getItem('escoresheet.deviceLabel');
   const username = localStorage.getItem('escoresheet.mqttUsername');
-  const paired = !!username;
+  const anonymous = localStorage.getItem('escoresheet.anonymous') === '1';
+  const paired = !!username || anonymous;
+  const shown = anonymous ? 'anonymous (testing only)' : (label || username);
   document.getElementById('pair-card').hidden = paired;
   document.getElementById('paired-card').hidden = !paired;
-  setText('status-pairing', paired ? `Paired (${label || username})` : 'not paired');
-  if (paired) setText('paired-label', label || username);
+  setText('status-pairing', paired ? `Paired (${shown})` : 'not paired');
+  if (paired) setText('paired-label', shown);
 }
 
 // Stores a credential directly — no network round-trip to Atlas (per
@@ -44,6 +97,7 @@ function renderPairedState() {
 // operator's side; this device only needs to learn the result).
 function applyPairing(username, password, label) {
   if (!username || !password) return false;
+  localStorage.removeItem('escoresheet.anonymous');
   localStorage.setItem('escoresheet.mqttUsername', username);
   localStorage.setItem('escoresheet.mqttPassword', password);
   if (label) localStorage.setItem('escoresheet.deviceLabel', label);
@@ -86,7 +140,18 @@ function initPairingUI() {
     }
   });
 
+  // Testing only: connects to the broker with no credentials at all, which works
+  // only while its wss listener still has allow_anonymous true.
+  document.getElementById('anonymous-button').addEventListener('click', () => {
+    localStorage.removeItem('escoresheet.deviceLabel');
+    localStorage.removeItem('escoresheet.mqttUsername');
+    localStorage.removeItem('escoresheet.mqttPassword');
+    localStorage.setItem('escoresheet.anonymous', '1');
+    renderPairedState();
+  });
+
   document.getElementById('forget-button').addEventListener('click', () => {
+    localStorage.removeItem('escoresheet.anonymous');
     localStorage.removeItem('escoresheet.deviceLabel');
     localStorage.removeItem('escoresheet.mqttUsername');
     localStorage.removeItem('escoresheet.mqttPassword');
@@ -129,7 +194,7 @@ let matchInfo = null;
 async function loadReasonDefs() {
   if (reasonDefs) return reasonDefs;
   try {
-    const all = await fetch('/data/reasons.json').then((r) => r.json());
+    const all = await fetch('data/reasons.json').then((r) => r.json());
     reasonDefs = all.en || null;
   } catch {
     reasonDefs = null;
@@ -612,7 +677,7 @@ function watchPiste(piste) {
   setText('match-info', '');
   loadReasonDefs();
 
-  const url = `wss://${location.hostname}:9002`;
+  const url = brokerUrl();
   const topicPrefix = `openpiste/${piste}`;
   const mqttUsername = localStorage.getItem('escoresheet.mqttUsername');
   const mqttPassword = localStorage.getItem('escoresheet.mqttPassword');
@@ -744,5 +809,6 @@ updateInstalledStatus();
 updateOnlineStatus();
 registerServiceWorker();
 initPairingUI();
+initBrokerUI();
 initLiveUI();
 initReasonDialogUI();

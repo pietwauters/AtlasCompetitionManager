@@ -273,6 +273,7 @@ function opp2BulkAssign() {
         .filter(p => p.competition_id == this.bulkModal.competitionId)
         .slice()
         .sort((a, b) => (b.bouts_total || 0) - (a.bouts_total || 0));
+      const flightPools = this.bulkFlightPools;
 
       let pistes = this.bulkModal.selectedPisteIds
         .map(id => this.strips.find(s => s.id === id))
@@ -284,6 +285,8 @@ function opp2BulkAssign() {
 
       const P = pistes.length;
       if (!P) return [];
+
+      if (flightPools) return this._bulkFlightPreview(flightPools, pistes);
 
       const pisteOffsetMin = new Array(P).fill(0);
 
@@ -299,6 +302,64 @@ function opp2BulkAssign() {
         pisteOffsetMin[pisteIdx] += (pool.bouts_total || 0) * mins;
         return { pool, piste, wave, slotStart, conflict: this.pisteIsBusy(piste, slotStart) };
       });
+    },
+
+    // Pools to schedule by planned flight, or null if the unfinished pools of
+    // this competition don't all have one (then the plain round-robin applies).
+    get bulkFlightPools() {
+      const open = this.availablePools.filter(p =>
+        p.competition_id == this.bulkModal.competitionId && p.phase_status !== 'finished');
+      return open.length && open.every(p => p.flight != null) ? open : null;
+    },
+
+    get bulkFlightOverflow() {
+      if (this.bulkModal.type !== 'pools' || !this.bulkFlightPools) return false;
+      const P = this.bulkPreviewPisteCount;
+      if (!P) return false;
+      const counts = {};
+      for (const p of this.bulkFlightPools) {
+        const key = p.phase_id + ':' + p.flight;
+        counts[key] = (counts[key] || 0) + 1;
+      }
+      return Object.values(counts).some(n => n > P);
+    },
+
+    get bulkPreviewPisteCount() {
+      return new Set(this.bulkPreview.map(r => r.piste.id)).size;
+    },
+
+    // All pools of a flight start together, and the next flight starts when the
+    // longest one is due to end, plus the phase's buffer. If a flight has more
+    // pools than pistes the extras queue on their piste and lengthen the flight.
+    _bulkFlightPreview(pools, pistes) {
+      const groups = new Map();
+      const ordered = [...pools].sort((a, b) =>
+        (a.phase_order || 0) - (b.phase_order || 0) || a.flight - b.flight || (b.bouts_total || 0) - (a.bouts_total || 0));
+      for (const p of ordered) {
+        const key = p.phase_id + ':' + p.flight;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(p);
+      }
+
+      const rows = [];
+      let flightOffset = 0;
+      let wave = 0;
+      for (const group of groups.values()) {
+        const load = new Array(pistes.length).fill(0);
+        group.forEach((pool, i) => {
+          const idx = i % pistes.length;
+          const piste = pistes[idx];
+          const mins = this.effectiveMinutes(pool.weapon, pool.gender, 'pool') || 0;
+          const slotStart = this.bulkModal.startTime
+            ? this.addMinutes(this.bulkModal.startTime, flightOffset + load[idx])
+            : null;
+          load[idx] += (pool.bouts_total || 0) * mins;
+          rows.push({ pool, piste, wave, slotStart, conflict: this.pisteIsBusy(piste, slotStart) });
+        });
+        flightOffset += Math.max(...load) + (group[0].flight_buffer_minutes || 0);
+        wave++;
+      }
+      return rows;
     },
 
     pisteIsBusy(strip, startTime) {

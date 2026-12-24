@@ -349,11 +349,37 @@ by-level and manual up/down UI. The actual lot-draw mechanism (drawing referees 
 specific pool/DE-quarter from the ranked list) is not built.
 
 ### Pool referee auto-assignment (2026-07-27)
-`services/poolRefereeAssignment.js`'s `autoAssign` — bipartite matching (Kuhn's
-algorithm) draws referees from the competition's roster, minimizing nationality/club
-conflicts in threshold stages, reports unassigned pools. Extended same day with
-Hall/König shortfall diagnostics (which specific referees are missing and why) and
-combined multi-competition solving for simultaneous pool rounds.
+`services/poolRefereeAssignment.js`'s `autoAssign` draws referees from the competition's
+roster, minimizing nationality/club conflicts, and reports unassigned pools with Hall/König
+shortfall diagnostics (which referees are missing and why). Several competitions' pool rounds
+can be solved together. Now works per flight with a weighted assignment; see the next section.
+
+### Pool flights + per-flight referee assignment (2026-11-03)
+Flights are decided and published the day before; referees are assigned on the day, so
+`pools.flight` is stored (migration 048). `lib/poolFlights.js` (pure) proposes them from
+`flights = pools / min(pistes, referees)`: largest pools first, smaller pools spread over
+flights 2+ only where that doesn't add a largest-size pool to a flight (no longer planned
+day), then rearranged only for cleaner referees. Priority: clean referees, planned day,
+slack, fewest moves. A longer day that gets cleaner referees is only ever offered, never
+chosen. `proven_best` comes from a relaxation (each referee gets one slot per flight); if it
+isn't reached, "no arrangement found" doesn't mean none exists. UI: "Plan flights" on
+`phase.html` (`services/poolFlights.js`, `/api/phases/:id/flights*`), with a per-phase buffer
+and a lock once published. `opp2-bulk-assign.js` gives each flight one common start.
+`PoolRefereeAssignment.autoAssign` solves flight by flight (no flight = flight 1, the old
+all-simultaneous behaviour). `lib/refereeMatching.js`'s `solveAssignment` is a weighted
+assignment (Hungarian in `lib/bipartiteMatching.js`), not staged matching, which could give
+a worse conflict severity; Kuhn remains for the shortfall certificates and the relaxation.
+Re-running on the day is safe: started pools keep their referee, referees on running pools
+are left out of that flight and the next, referees booked elsewhere are avoided, and once
+any are checked in only those are drawn. `opp2-flight-delays.js` suggests moving or swapping
+(`Pipeline.swapPoolSlots`) a pool blocked by a late pool. The schedule planner's referee
+shortfall is also per flight now. Workload is a tie-break below conflicts: flights are solved
+in order, each preferring referees with the fewest bouts so far (including elsewhere on the
+schedule), and the result reports each referee's total. It's greedy across flights, not a
+global optimum. When referees are scarce the largest pools are covered first, because a
+smaller pool can wait for the previous flight. Verified in a sandbox only (solver against
+brute force, service flow, headless browser); not yet used at a real competition, on a Pi, or
+with live scoring devices.
 
 ### Pool phase (complete)
 FIE serpentine seeding + separation, FIE official bout order (verified against real FIE
@@ -442,6 +468,12 @@ matrix, team relay banner). Pairing was rebuilt to the converged Tier A/B design
 longer ticket-based — see Tier A section below). **Piste-scoping still open:** a paired
 e-scoresheet credential can write to any piste's `scoresheet/*` topics, not just the one
 it's watching.
+**Hosting independence (2026-12-20):** the broker URL is a per-device setting (default
+`wss://<page host>:9002`), the card-reason list ships inside the app
+(`escoresheet/data/reasons.json`, a copy of `public/data/reasons.json` that
+`check-architecture.sh` keeps identical), and an update banner offers a reload when a new
+service worker takes over. The MQTT library is bundled (`escoresheet/js/vendor/`, mqtt.js 5.15.1, from `node_modules/mqtt/dist`), so nothing loads from a CDN. An "anonymous (testing only)" pairing connects with no
+credentials.
 
 ### e-Scoresheet network-drop resilience fixes — complete, 2026-07-16
 Split the "apparatus online" and "my phone lost WiFi" status badges, made card-reason
@@ -811,12 +843,14 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `server.js` | Entry point, route mounting, migration runner, OPP2 auto-connect |
 | `middleware/auth.js` | Role gate (`require(role)`) + `requirePinChange` (server-side forced-PIN-change enforcement, re-checked fresh from the DB every request) |
 | `db/migrator.js` | Runs pending `.sql` files on start |
-| `db/migrations/` | Numbered schema migrations (001–047) |
+| `db/migrations/` | Numbered schema migrations (001–048) |
 | `rules/` | JSON rule documents (pool-standard, de-standard, …) — see `docs/format-authoring-guide.md` for the full field reference |
 | `formats/` | Format shape files + `catalog.json` — see `docs/format-authoring-guide.md` |
 | `docs/format-authoring-guide.md` | Complete authoring reference: rule files → format shapes → catalog entries, with a worked end-to-end example |
 | `lib/poolFormation.js` | FIE pool seeding + calcPoolOptions |
 | `lib/boutOrder.js` | FIE official bout order tables |
+| `lib/poolFlights.js` | Pure flight planner: largest first, slack spreading, referee-driven rearrangement |
+| `lib/refereeMatching.js` | Pure one-group referee assignment + Hall/König shortfall certificates |
 | `lib/deFormation.js` | FIE DE tableau seeding (buildSeedPositions, buildDE) |
 | `lib/opp2Client.js` | OPP2 MQTT client singleton |
 | `lib/opp2Composer.js` | Builds/publishes OPP2 messages (fencers, match, score, record) |
@@ -824,6 +858,8 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `services/poolPhases.js` | Pool-specific: calcOptions, create, calculateRankings |
 | `services/dePhases.js` | DE-specific: getDeOptions, createDE |
 | `services/bouts.js` | Score entry, undo, advanceDEWinner |
+| `services/poolFlights.js` | Stored flights: status/propose/save/lock |
+| `services/poolRefereeAssignment.js` | Per-flight referee auto-assign, safe to re-run on the day |
 | `services/results.js` | Final competition results combining DE + pool |
 | `services/fieExport.js` | FIE XML results export (individual + team, v3.3) — see "FIE XML results export" above; stage writers in `services/fieExportPhases.js` / `services/fieExportTeams.js` |
 | `services/deLayout.js` | Builds de.html's main/repechage/placement sections incl. stripSlot (bracket, de_round, tableau, partition) for each round; `placementGroupBoutIds` resolves a placement pipeline slot to bout IDs |
@@ -839,6 +875,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `public/js/opp2-schedule-ops.js` | opp2.html Alpine mixin: move/drag/reorder/delete slots + schedule recascade |
 | `public/js/opp2-bulk-assign.js` | opp2.html Alpine mixin: bulk-assign modal + undo |
 | `public/js/opp2-referee-schedule.js` | opp2.html Alpine mixin: by-referee Gantt view |
+| `public/js/opp2-flight-delays.js` | opp2.html Alpine mixin: move/swap suggestions when a late pool blocks a flight |
 | `services/settings.js` | Key/value settings (broker URL, enabled flag) |
 | `services/cardReasons.js` | Card reason persistence, incl. official attribution |
 | `public/opp2.html` | Pipeline builder, live piste status, piste + referee Gantt charts |
@@ -856,7 +893,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 ## Development
 
 ```bash
-node server.js          # start on port 3000
+node server.js          # HTTP on port 3001 (PORT), HTTPS on 3443 (HTTPS_PORT)
 # or
 pm2 start server.js --name atlas
 ```

@@ -19,8 +19,9 @@ const { loadRule } = require('../lib/rules');
 const Competition = require('./competitions');
 const CompetitionReferee = require('./competitionReferees');
 const { computePoolStage, defaultRuleDoc } = require('./schedulePlanEstimate');
-const { parseSeparation, solveAssignment } = require('./poolRefereeAssignment');
+const { parseSeparation, solveAssignment } = require('../lib/refereeMatching');
 const { toMinutes } = require('./schedulePlanSolver');
+const { largestFirst } = require('../lib/poolFlights');
 
 const stmtRegisteredCompetitors = db.prepare(`
   SELECT comp.id AS competitor_id, comp.initial_seed, comp.nationality,
@@ -89,6 +90,8 @@ function simulatedPoolsForStage(stage, competition) {
   const pools = formPools(fencerInput, poolSizes, rule.poolFormation);
   return pools.map((p, idx) => ({
     pool_id: `${stage.id}-p${idx + 1}`,
+    pool_number: idx + 1,
+    size: p.fencers.length,
     fencers: p.fencers.map(f => ({ nationality: f.nationality, club_id: f.club_id, club_name: f.club_name })),
   }));
 }
@@ -120,18 +123,27 @@ function computeShortfalls(stages, stageResults, abstractRefereeCount) {
       return competitionCache.get(compId);
     };
 
-    const pools = [];
+    // Referees work across flights, so only pools in the same flight compete
+    // for them. Overlapping stages' flights are lined up by number, which is
+    // only an estimate: the real offset between their flights isn't known here.
+    const poolsByFlight = new Map();
     const insufficientStageIds = new Set();
     for (const stage of cluster) {
       const competition = competitionOf(stage.competition_id);
       const simulated = simulatedPoolsForStage(stage, competition);
       if (!simulated) { insufficientStageIds.add(stage.id); continue; }
       const criteria = parseSeparation(competition?.referee_separation);
-      for (const p of simulated) pools.push({ ...p, criteria });
+      const pistes = resultById.get(stage.id)?.pistes;
+      const flights = largestFirst(simulated, pistes || simulated.length);
+      const byId = new Map(simulated.map(p => [p.pool_id, p]));
+      flights.forEach((ids, f) => {
+        if (!poolsByFlight.has(f + 1)) poolsByFlight.set(f + 1, []);
+        for (const id of ids) poolsByFlight.get(f + 1).push({ ...byId.get(id), criteria });
+      });
     }
 
     for (const id of insufficientStageIds) byStageId.set(id, { status: 'insufficient_data' });
-    if (!pools.length) continue;
+    if (!poolsByFlight.size) continue;
 
     // Real registered referees across every competition in this cluster,
     // deduped by referee_id — same union PoolRefereeAssignment.autoAssign
@@ -146,10 +158,11 @@ function computeShortfalls(stages, stageResults, abstractRefereeCount) {
       referees.push({ referee_id: -i, nationality: null, club_id: null });
     }
 
-    const result = solveAssignment(pools, referees);
-    const shortfall = result.shortfalls.length
-      ? Math.max(...result.shortfalls.map(s => s.shortfall))
-      : 0;
+    const shortfalls = [];
+    for (const [flight, pools] of poolsByFlight) {
+      shortfalls.push(...solveAssignment(pools, referees).shortfalls.map(s => ({ flight, ...s })));
+    }
+    const shortfall = shortfalls.length ? Math.max(...shortfalls.map(s => s.shortfall)) : 0;
 
     for (const stage of cluster) {
       if (insufficientStageIds.has(stage.id)) continue;
@@ -158,7 +171,7 @@ function computeShortfalls(stages, stageResults, abstractRefereeCount) {
         registered_referees: refereeById.size,
         abstract_referees_assumed: abstractRefereeCount,
         shortfall,
-        shortfalls: result.shortfalls,
+        shortfalls,
       });
     }
   }

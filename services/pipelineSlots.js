@@ -60,7 +60,7 @@ const stmtFindByStripQuery = db.prepare(`
     COALESCE(co.name, co_v.name)     AS competition_name,
     COALESCE(co.code, co_v.code)     AS competition_code,
     COALESCE(co.weapon, co_v.weapon) AS weapon,
-    po.pool_number, po.strip_count, po.dynamic_reorder,
+    po.pool_number, po.strip_count, po.dynamic_reorder, po.flight,
     tm_slot.left_team_id, tm_left.name AS left_team_name,
     tm_slot.right_team_id, tm_right.name AS right_team_name,
     rp.first_name AS ref_first, rp.last_name AS ref_last,
@@ -247,6 +247,8 @@ const stmtSiblingDown = db.prepare(`
   ORDER BY slot_order ASC
   LIMIT 1
 `);
+const stmtPoolStripCount = db.prepare('SELECT strip_count FROM pools WHERE id = ?');
+const stmtSetSlotStart = db.prepare('UPDATE pipeline_slots SET scheduled_start = ? WHERE id = ?');
 const stmtSetSlotOrderNeg1 = db.prepare('UPDATE pipeline_slots SET slot_order = -1 WHERE id = ?');
 const stmtSetSlotOrder = db.prepare('UPDATE pipeline_slots SET slot_order = ? WHERE id = ?');
 const stmtClearPoolStripId = db.prepare('UPDATE pools SET strip_id = NULL WHERE id = ?');
@@ -705,6 +707,37 @@ const PipelineSlots = {
     }
   },
 
+  // Exchanges two not-yet-started pool slots between their pistes, keeping each
+  // piste's queue position and start time: a large pool blocked by a late pool
+  // takes a small pool's free piste, and the small pool waits behind the delay.
+  swapPoolSlots(slotIdA, slotIdB) {
+    return db.transaction(() => {
+      const a = stmtSlotById.get(slotIdA);
+      const b = stmtSlotById.get(slotIdB);
+      if (!a || !b) throw Object.assign(new Error('Slot not found'), { status: 404 });
+      if (a.type !== 'pool' || b.type !== 'pool') {
+        throw Object.assign(new Error('Only pool slots can be swapped'), { status: 400 });
+      }
+      if (a.status !== 'pending' || b.status !== 'pending') {
+        throw Object.assign(new Error('Only pools that have not started can be swapped'), { status: 409 });
+      }
+      if (a.strip_id === b.strip_id) {
+        throw Object.assign(new Error('Both pools are already on the same piste'), { status: 400 });
+      }
+      if (stmtPoolStripCount.get(a.pool_id).strip_count > 1 || stmtPoolStripCount.get(b.pool_id).strip_count > 1) {
+        throw Object.assign(new Error('A pool spread over several pistes cannot be swapped'), { status: 400 });
+      }
+      stmtSetSlotOrderNeg1.run(a.id);
+      stmtMoveSlotToStrip.run(a.strip_id, a.slot_order, b.id);
+      stmtMoveSlotToStrip.run(b.strip_id, b.slot_order, a.id);
+      stmtSetPoolStripId.run(b.strip_id, a.pool_id);
+      stmtSetPoolStripId.run(a.strip_id, b.pool_id);
+      stmtSetSlotStart.run(b.scheduled_start, a.id);
+      stmtSetSlotStart.run(a.scheduled_start, b.id);
+      return { a: PipelineSlots.findById(a.id), b: PipelineSlots.findById(b.id) };
+    })();
+  },
+
   moveToStrip(slotId, newStripId) {
     return db.transaction(() => {
       const slot = PipelineSlots.findById(slotId);
@@ -727,5 +760,9 @@ const PipelineSlots = {
     })();
   },
 };
+
+PipelineSlots.slotWindow = slotWindow;
+PipelineSlots.windowsOverlap = windowsOverlap;
+PipelineSlots.ROLE_FIELD_NAMES = Object.keys(ROLE_FIELDS);
 
 module.exports = PipelineSlots;
