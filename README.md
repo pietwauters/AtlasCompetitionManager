@@ -205,7 +205,7 @@ You will be asked to type a confirmation phrase. This cannot be undone.
 Atlas speaks OpenPiste Protocol 2 over TCP MQTT (port 1883).
 Default broker: `mqtt://openpiste.local:1883` — configurable at `/opp2.html`.
 
-See `docs/level2.md` for the full protocol specification and
+See [OpenPiste/protocols](https://github.com/OpenPiste/protocols) (`docs/level2.md`) for the full protocol specification and
 `docs/importing-official-data.md` for the import architecture design.
 
 ---
