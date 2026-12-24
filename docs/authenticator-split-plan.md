@@ -48,7 +48,7 @@ Provisioning uses the last two since 2026-12-21. The `connection` message is sti
 
 | Authenticator task | Where in Atlas now |
 |---|---|
-| CA key, CA database, signing | `data/tls/` (`ca.key`, `ca.crt`, `ca-db/`), `services/provisioning.js` (`openssl ca`) |
+| CA key, CA database, signing | `data/tls/` (`ca.key`, `ca.crt`, `ca-db/`), `services/provisioning.js` (`openssl ca`). Since step 2a: `authenticator/ca.js` with `@peculiar/x509`, counters and revocations in `atlas.db` |
 | Ticket codes (5 min, single-use) | `tier_a_tickets` in `atlas.db`, `services/provisioning.js` |
 | Provisioning over MQTT | `lib/opp2Provisioning.js`, wired in `lib/opp2Client.js` (subscription and dispatch) |
 | Tier B credential pool | `services/pairing.js`, `mqtt_credentials` in `atlas.db`, `routes/pair.js` |
@@ -190,6 +190,42 @@ Each step leaves a working system and is tested on the Pi before the next one.
    `reflect-metadata` polyfill, Node ≥ 20.19, CRL number by hand): see the PoC's
    README. Still to test on a real box: an mbedtls CSR from the firmware, and the box
    accepting a library-made CA and server certificate.
+   **Real box passed 2026-12-22/23** (`authenticator/poc/box-test.sh`, branch
+   `test/box-signing`): an mbedtls CSR signed by the library, and a box accepting a
+   library-made CA and server certificate.
+   **Split in two** (2026-12-23), each tested on the Pi on its own:
+   - **2a. In-process signing** — `authenticator/ca.js`: every `openssl` call is gone
+     from the authenticator (CSR check, signing, the CMS's own key pair, the CRL).
+     Serial and CRL numbers and the revocations moved from OpenSSL's `ca-db/` files to
+     `authenticator_ca_counters` and `authenticator_revocations` (migration 049), still
+     in `atlas.db`; the old files are imported once on first use and then left alone.
+     Certificates follow the component profile (deployment.md §12: digitalSignature
+     only, no longer keyEncipherment). A ticket is now redeemed in one conditional
+     update before signing, so two requests with the same code cannot both succeed.
+     `scripts/generate-tls-cert.sh` (the CA and the broker's certificate) still uses
+     openssl: that belongs to installation (step 5).
+     Tested in a worktree (fresh CA, import of an old `ca-db/`, grant, superseding,
+     revocation, purge, CMS certificate, pruning, a real Mosquitto with the CRL).
+     **Tested on the Pi 2026-12-23** (branch `test/pi-provisioning`): the import of the
+     existing `ca-db/` (next serial 1005, 3 revocations), a grant to a real box
+     (serial 1005), and revoking it.
+   - **2b. Own database** — `data/authenticator/authenticator.db` (its own folder,
+     so step 3 only changes the owner of one folder), with its own migrations in
+     `authenticator/migrations/`. On first use the authenticator copies its rows from
+     `atlas.db` once (Tier B credentials, tickets, certificates, and 2a's counters and
+     revocations) and records that it did; `atlas.db` is only read and keeps its old
+     tables as a backup. `tier_a_tickets.created_by` is now a text label (the CMS
+     user's name), since the users table belongs to Atlas. Nothing under
+     `authenticator/` requires Atlas code any more; the one link left is that
+     one-time import. The ACL script reads the new database, and the failover bundle
+     carries it (an older bundle restores too: the import then runs again from the
+     restored `atlas.db`). Tested in a worktree (fresh installation, upgrade from 2a,
+     six processes opening a new database at once, the failover bundle with and
+     without the new database).
+     **Tested on the Pi 2026-12-23** (branch `test/pi-provisioning`): the one-time
+     import (10 credentials, 9 tickets, 6 certificates, the counters and 4
+     revocations; no second import after a restart), a grant to a real box
+     continuing at serial 1006, the ACL script, and revoking it.
 3. **Own process and user.** A separate service, its own MQTT identity, and the
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform

@@ -45,9 +45,9 @@ router.get('/piste-events', (req, res) => {
 // "Refresh CRL now" — admin.html's button next to the CRL-staleness warning.
 // See authenticator/provisioning.js's pushCrlToBroker() for what this actually runs
 // and why it needs a scoped sudoers grant to work outside a manual terminal.
-router.post('/crl/refresh', adminOnly, (req, res) => {
+router.post('/crl/refresh', adminOnly, async (req, res) => {
   try {
-    const result = Provisioning.pushCrlToBroker();
+    const result = await Provisioning.pushCrlToBroker();
     res.json({ ok: true, ...result });
   } catch (e) {
     res.status(500).json({ error: (e.stderr && e.stderr.toString().trim()) || e.message });

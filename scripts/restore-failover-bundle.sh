@@ -8,11 +8,11 @@
 #
 # What this does, in order:
 #   1. Extracts the bundle (prompts for the password used to create it).
-#   2. Backs up this server's OWN current data/atlas.db and data/tls/ first (reversible
+#   2. Backs up this server's OWN current data/atlas.db, data/tls/ and data/authenticator/ first (reversible
 #      — if something's wrong, you can put them back) — same pattern as every other
 #      sudo-gated config change in this project's scripts.
 #   3. Stops Atlas (best-effort — fine if it wasn't running, e.g. a cold standby).
-#   4. Overwrites data/atlas.db and data/tls/ with the bundle's contents.
+#   4. Overwrites data/atlas.db, data/tls/ and data/authenticator/ with the bundle's contents.
 #   5. If Mosquitto is on this same host, re-establishes broker trust/ACL/CRL from the
 #      now-restored files: install-broker-cert.sh (push ca/server certs so the broker
 #      presents exactly what already-paired devices already trust), then
@@ -65,7 +65,7 @@ if [[ -f "$TMPDIR/manifest.txt" ]]; then
   echo ""
 fi
 
-read -r -p "This will overwrite this server's data/atlas.db and data/tls/. Continue? [y/N] " CONFIRM
+read -r -p "This will overwrite this server's data/atlas.db, data/tls/ and data/authenticator/. Continue? [y/N] " CONFIRM
 if [[ "$CONFIRM" != "y" && "$CONFIRM" != "Y" ]]; then
   echo "Aborted — nothing was touched."
   exit 1
@@ -80,6 +80,10 @@ if [[ -d "$DATA_DIR/tls" ]]; then
   echo "Backing up this server's own current data/tls/ -> tls.bak-$STAMP"
   cp -a "$DATA_DIR/tls" "$DATA_DIR/tls.bak-$STAMP"
 fi
+if [[ -d "$DATA_DIR/authenticator" ]]; then
+  echo "Backing up this server's own current data/authenticator/ -> authenticator.bak-$STAMP"
+  cp -a "$DATA_DIR/authenticator" "$DATA_DIR/authenticator.bak-$STAMP"
+fi
 
 echo "Stopping Atlas (if running under pm2 here)..."
 command -v pm2 &>/dev/null && pm2 stop atlas 2>/dev/null || true
@@ -89,6 +93,13 @@ rm -f "$DATA_DIR/atlas.db" "$DATA_DIR/atlas.db-wal" "$DATA_DIR/atlas.db-shm"
 cp -a "$TMPDIR/atlas.db" "$DATA_DIR/atlas.db"
 rm -rf "$DATA_DIR/tls"
 cp -a "$TMPDIR/tls" "$DATA_DIR/tls"
+# The authenticator's own database. A bundle from before it existed has none: then
+# the authenticator imports its data from the restored atlas.db on first use.
+rm -rf "$DATA_DIR/authenticator"
+if [[ -f "$TMPDIR/authenticator.db" ]]; then
+  mkdir -p "$DATA_DIR/authenticator"
+  cp -a "$TMPDIR/authenticator.db" "$DATA_DIR/authenticator/authenticator.db"
+fi
 chmod 600 "$DATA_DIR/tls/ca.key" "$DATA_DIR/tls/server.key" 2>/dev/null || true
 chmod 600 "$DATA_DIR/tls/software-client.key" 2>/dev/null || true
 

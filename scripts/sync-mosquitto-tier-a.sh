@@ -20,7 +20,7 @@
 #      Tier A is additive on its own already-existing listener, not a breaking change.
 #   3. Pushes the current (now-pruned) data/tls/ca.crl to the broker. Run this
 #      again any time after authenticator/provisioning.js's revokeCertificate
-#      regenerates the CRL — same "revoke is logical in Atlas's DB until this runs"
+#      regenerates the CRL — same "revoke is logical in the authenticator's DB until this runs"
 #      two-step shape as Tier B (see scripts/sync-mosquitto-scoresheet-acl.sh's own
 #      revoke note).
 #
@@ -53,13 +53,13 @@ fi
 echo "Pruning revoked certificates past their own expiry (Atlas-DB only, no sudo)..."
 PRUNED=$(node -e "
   const { Provisioning } = require('$DIR/authenticator');
-  const result = Provisioning.pruneExpiredRevocations();
-  console.log(result.pruned);
+  Provisioning.pruneExpiredRevocations().then((result) => console.log(result.pruned))
+    .catch((e) => { console.error(e.message); process.exit(1); });
 ")
 echo "  Pruned $PRUNED entr$([ "$PRUNED" = 1 ] && echo y || echo ies) no longer needed on the CRL."
 
 echo "Refreshing CRL Last/Next Update (Atlas-DB only, no sudo)..."
-node -e "require('$DIR/authenticator').Provisioning.refreshCrl();"
+node -e "require('$DIR/authenticator').Provisioning.refreshCrl().catch((e) => { console.error(e.message); process.exit(1); });"
 # Unconditional, even if nothing was pruned above — the CRL's nextUpdate window
 # only resets on regeneration. Running this script periodically is what's
 # supposed to keep the deployed CRL from ever going stale; if regeneration only

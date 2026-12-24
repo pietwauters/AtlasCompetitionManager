@@ -87,7 +87,7 @@ router.post('/devices/purge-revoked', (req, res) => {
 router.post('/tier-a/tickets', (req, res) => {
   const { role, deviceLabel } = req.body || {};
   try {
-    const ticket = Provisioning.createTicket(role, deviceLabel, req.session.user.id);
+    const ticket = Provisioning.createTicket(role, deviceLabel, req.session.user.username);
     res.json(ticket);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -102,10 +102,14 @@ router.get('/tier-a/certificates', (req, res) => {
   res.json(Provisioning.listCertificates());
 });
 
-router.post('/tier-a/certificates/:id/revoke', (req, res) => {
-  const cert = Provisioning.revokeCertificate(req.params.id);
-  if (!cert) return res.status(404).json({ error: 'Certificate not found' });
-  res.json(cert);
+router.post('/tier-a/certificates/:id/revoke', async (req, res) => {
+  try {
+    const cert = await Provisioning.revokeCertificate(req.params.id);
+    if (!cert) return res.status(404).json({ error: 'Certificate not found' });
+    res.json(cert);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // Clears revoked rows from the operator-facing list only — does not affect the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # sync-mosquitto-scoresheet-acl.sh — regenerate Mosquitto's *entire* acl.conf (there's
-# only one) from Atlas's own DB: Tier B (docs/security-provisioning-discussion.md §4.5,
+# only one) from the authenticator's DB (data/authenticator/): Tier B (docs/security-provisioning-discussion.md §4.5,
 # username/password) credentials AND Tier A (docs/level2.md §30.5, TLS client
 # certificate) issued devices both live in this one file, since Mosquitto has only one
 # acl_file — two independently-regenerating scripts would just clobber each other.
@@ -39,7 +39,7 @@
 # Usage:
 #   ./scripts/sync-mosquitto-scoresheet-acl.sh
 #
-# Safe to re-run — fully regenerates the passwd/ACL files from Atlas's DB each time
+# Safe to re-run — fully regenerates the passwd/ACL files from the authenticator's DB each time
 # (not an incremental patch), so it's the same command whether you just topped up the
 # Tier B pool, revoked a Tier B device, or issued/revoked a Tier A certificate.
 
@@ -50,9 +50,9 @@ PASSWD_FILE="/etc/mosquitto/passwd"
 ACL_FILE="/etc/mosquitto/acl.conf"
 CONF_SNIPPET="/etc/mosquitto/conf.d/scoresheet-acl.conf"
 
-echo "Reading active Tier B credentials from Atlas's DB..."
+echo "Reading active Tier B credentials from the authenticator's DB..."
 CREDENTIALS=$(node -e "
-  const db = require('$DIR/db');
+  const db = require('$DIR/authenticator/db');
   const rows = db.prepare('SELECT username, password FROM mqtt_credentials WHERE revoked_at IS NULL').all();
   rows.forEach(r => console.log(r.username + ':' + r.password));
 ")
@@ -60,9 +60,9 @@ CREDENTIALS=$(node -e "
 COUNT=$(echo "$CREDENTIALS" | grep -c . || true)
 echo "$COUNT active Tier B credential(s) to push."
 
-echo "Reading active Tier A certificates from Atlas's DB..."
+echo "Reading active Tier A certificates from the authenticator's DB..."
 TIER_A_DEVICES=$(node -e "
-  const db = require('$DIR/db');
+  const db = require('$DIR/authenticator/db');
   const rows = db.prepare('SELECT role, device_id FROM tier_a_certificates WHERE revoked_at IS NULL').all();
   rows.forEach(r => console.log(r.role + ':' + r.role + '-' + r.device_id));
 ")
