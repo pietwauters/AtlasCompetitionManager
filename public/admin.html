@@ -92,7 +92,7 @@
           <span x-show="crlRefreshing">Refreshing…</span>
         </button>
         <span style="font-size:.75rem;color:var(--clr-warn-text);margin-left:.4rem">
-          Needs a one-time sudoers grant — see <code>scripts/push-tier-a-crl.sh</code>. Falls back to
+          Needs a one-time sudoers grant (present when the authenticator runs as a service) — see <code>scripts/push-tier-a-crl.sh</code>. Falls back to
           running <code>./scripts/sync-mosquitto-tier-a.sh</code> yourself if that hasn't been set up.
         </span>
       </div>

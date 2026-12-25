@@ -27,11 +27,14 @@ unless stated otherwise.
 | Push credential pool to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-scoresheet-acl.sh` | yes |
 | Scan for / connect to WiFi networks (also triggered from admin.html's WiFi card) | `./scripts/configure-wifi.sh scan <CC>` / `connect <CC> <ssid>` | yes |
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
+| Make the authenticator its own service (`--revert` to go back) | `sudo bash scripts/install-authenticator-service.sh` | yes |
+| With that service: push ACL, renew CRL, update its code | `sudo openpiste-authenticator acl`, `crl`, `update` | yes |
 | Bundle everything a standby server needs | `./scripts/create-failover-bundle.sh` | no |
 | Take over on a standby server | `./scripts/restore-failover-bundle.sh <bundle>` | no* |
 
 \* `restore-failover-bundle.sh` itself needs no sudo, but if Mosquitto is on the same
-host it shells out to `install-broker-cert.sh`/`sync-mosquitto-*.sh`, which do.
+host it shells out to `install-broker-cert.sh`/`sync-mosquitto-*.sh`, which do. When the
+authenticator runs as its own service, both failover scripts need `sudo`.
 `set-hostname.sh`/`restore-hostname.sh`/`provision-broker.sh` are the same shape — the
 script itself runs unprivileged, but `sudo` is invoked internally for the specific
 commands that actually need it.

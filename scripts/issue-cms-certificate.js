@@ -14,6 +14,11 @@ if (fs.existsSync(path.join(tlsDir, 'software-client.crt'))) {
   process.exit(0);
 }
 
+if (fs.existsSync('/usr/local/sbin/openpiste-authenticator')) {
+  console.log('The authenticator runs as a service: use sudo openpiste-authenticator issue-cms');
+  process.exit(0);
+}
+
 if (!fs.existsSync(path.join(tlsDir, 'ca.key')) || !fs.existsSync(path.join(tlsDir, 'ca.crt'))) {
   console.log('No local CA yet — run ./scripts/generate-tls-cert.sh, then re-run this');
   console.log('step manually: ./scripts/provision-cms-client-cert.sh');

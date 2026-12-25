@@ -46,6 +46,13 @@ if ! command -v 7z &>/dev/null; then
   exit 1
 fi
 
+SERVICE_MODE=0
+ATLAS_USER="$(stat -c %U "$DIR/server.js")"
+if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
+  SERVICE_MODE=1
+  if [[ $EUID -ne 0 ]]; then echo "Run this with sudo: the authenticator runs as a service here." >&2; exit 1; fi
+fi
+
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -86,7 +93,11 @@ if [[ -d "$DATA_DIR/authenticator" ]]; then
 fi
 
 echo "Stopping Atlas (if running under pm2 here)..."
-command -v pm2 &>/dev/null && pm2 stop atlas 2>/dev/null || true
+if [[ "$SERVICE_MODE" == 1 ]]; then
+  sudo -u "$ATLAS_USER" -H pm2 stop atlas 2>/dev/null || true
+else
+  command -v pm2 &>/dev/null && pm2 stop atlas 2>/dev/null || true
+fi
 
 echo "Installing restored data/atlas.db and data/tls/..."
 rm -f "$DATA_DIR/atlas.db" "$DATA_DIR/atlas.db-wal" "$DATA_DIR/atlas.db-shm"
@@ -102,6 +113,18 @@ if [[ -f "$TMPDIR/authenticator.db" ]]; then
 fi
 chmod 600 "$DATA_DIR/tls/ca.key" "$DATA_DIR/tls/server.key" 2>/dev/null || true
 chmod 600 "$DATA_DIR/tls/software-client.key" 2>/dev/null || true
+
+if [[ "$SERVICE_MODE" == 1 ]]; then
+  echo ""
+  echo "==> Moving the restored CA and database to the authenticator service"
+  chown -R "$ATLAS_USER:$ATLAS_USER" "$DATA_DIR/atlas.db" "$DATA_DIR/tls"
+  if [[ -d "$DATA_DIR/authenticator" ]]; then chown -R "$ATLAS_USER:$ATLAS_USER" "$DATA_DIR/authenticator"; fi
+  bash "$DIR/scripts/install-broker-cert.sh"
+  bash "$DIR/scripts/install-authenticator-service.sh" # also pushes ACL and CRL, starts Atlas
+  echo ""
+  echo "Done. Pre-restore data: data/*.bak-$STAMP and /var/backups/atlas-data-*.tar.gz"
+  exit 0
+fi
 
 if command -v mosquitto &>/dev/null; then
   echo ""

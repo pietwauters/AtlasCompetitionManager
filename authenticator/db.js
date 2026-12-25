@@ -12,10 +12,8 @@ const Database = require('better-sqlite3');
 const fs   = require('fs');
 const path = require('path');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DB_DIR   = path.join(DATA_DIR, 'authenticator');
+const { DATA_DIR: DB_DIR, ATLAS_DB_PATH } = require('./config');
 const DB_PATH  = path.join(DB_DIR, 'authenticator.db');
-const ATLAS_DB_PATH = path.join(DATA_DIR, 'atlas.db');
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 
 fs.mkdirSync(DB_DIR, { recursive: true });
@@ -81,7 +79,7 @@ const stmtAttachAtlas = db.prepare('ATTACH DATABASE ? AS atlas');
 // as a backup. Nothing to import (a new installation) is recorded the same way.
 function importFromAtlasOnce() {
   if (stmtImportDone.get()) return;
-  const haveAtlas = fs.existsSync(ATLAS_DB_PATH);
+  const haveAtlas = !!ATLAS_DB_PATH && fs.existsSync(ATLAS_DB_PATH);
   if (haveAtlas) stmtAttachAtlas.run(ATLAS_DB_PATH);
   try {
     db.transaction(() => {

@@ -29,10 +29,13 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TLS_DIR="$DIR/data/tls"
+# Installed copy of the authenticator service: its data is elsewhere. A fixed path, not
+# an argument or a variable, because this script has a passwordless sudo grant.
+if [[ "$DIR" == /opt/openpiste-authenticator ]]; then TLS_DIR=/var/lib/openpiste-authenticator/tls; fi
 MOSQ_CONF="/etc/mosquitto/mosquitto.conf"
 MOSQ_CERTS="/etc/mosquitto/certs"
 
-if [[ ! -f "$TLS_DIR/ca.crl" ]]; then
+if [[ -L "$TLS_DIR/ca.crl" || ! -f "$TLS_DIR/ca.crl" ]]; then
   echo "Missing $TLS_DIR/ca.crl — run Provisioning.refreshCrl() (or sync-mosquitto-tier-a.sh) first." >&2
   exit 1
 fi
