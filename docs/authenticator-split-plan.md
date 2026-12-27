@@ -238,6 +238,12 @@ Each step leaves a working system and is tested on the Pi before the next one.
    the CA), then Atlas, which gets its certificate from the authenticator. Failover splits
    into two bundles: the authenticator (including the CA key) and Atlas's database.
 6. **Spec conformance** (can partly overlap with 3–5):
+   **Order since 2026-12-27: 6a, 6b, then steps 4 and 5.** 6a is built and tested on a
+   development machine, not yet on the Pi: the failure cap (10 wrong codes cancel all open
+   ones), a reload instead of a restart, CRL renewal at every start and weekly, and
+   revocations that are never pruned. A reload leaves a revoked device that is still
+   connected alone, so the `crl` command pushes the ACL too. 6b: slots, the `connection`
+   message, the fingerprint, and alerting the operator when a used code comes in again.
    - the global failure cap;
    - a reload instead of a restart on Linux;
    - CRL renewal at every start and on a schedule;

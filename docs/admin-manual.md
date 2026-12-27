@@ -221,10 +221,18 @@ alone does not cut the device off at the broker**:
 ./scripts/sync-mosquitto-tier-a.sh
 ```
 
-Needs sudo. Pushes the current CRL to the broker, prunes CRL entries whose underlying
-certificate has already expired on its own anyway (no security benefit to keeping them,
-just unbounded growth), and — the first time it's run — flips listener 8883 to require
-a client certificate. Safe to re-run any time.
+(With the authenticator as its own service: `sudo openpiste-authenticator crl`.) Needs
+sudo. Pushes the ACL and the current CRL to the broker, and — the first time it's run —
+flips listener 8883 to require a client certificate. Only that first time restarts the
+broker; afterwards it's a reload and every piste stays connected. Safe to re-run any time,
+also during a competition.
+
+**Renewing the CRL** happens by itself: at every start and then weekly. The admin page
+warns when that hasn't worked and the CRL is about to expire. Revocations are never
+removed from it.
+
+**Too many wrong codes:** after 10 wrong ticket codes while a code is open, all open codes
+are cancelled, and `/pairing.html` says so. Issue a new code.
 
 **Clearing old revoked entries from the list** (cosmetic only — `/pairing.html`
 showing clutter): the "Clear revoked" button in either Tier A's or Tier B's list.

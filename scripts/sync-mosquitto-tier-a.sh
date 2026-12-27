@@ -5,20 +5,15 @@
 # overlap/clobber risk between the two scripts.
 #
 # Does three things, all idempotent (safe to re-run):
-#   1. Prunes revoked certificates whose own original validity period has already
-#      passed — a revoked entry only needs to stay on the CRL until then anyway
-#      (past that point the TLS handshake already rejects it for being expired,
-#      CRL or not), so keeping it any longer is unbounded growth with no security
-#      benefit. See docs/implementation-notes/mosquitto-security.md's
-#      revocation-scaling note. This is the natural place for it, not a separate
-#      script, since it's already the thing you re-run after every revocation.
+#   1. Rewrites data/tls/ca.crl with a new validity period. Atlas also does this by
+#      itself, at every start and weekly (authenticator/crlRenewal.js).
 #   2. One-time listener config on 8883 (TLS, already exists): flips
 #      require_certificate false -> true, adds use_identity_as_username true (so a
 #      cert's CN becomes the ACL username — see sync-mosquitto-scoresheet-acl.sh's
 #      per-device "user <CN>" stanzas) and crlfile (so a revoked certificate is
 #      rejected at the TLS handshake). 9001/9002 (Tier B/anonymous) are untouched —
 #      Tier A is additive on its own already-existing listener, not a breaking change.
-#   3. Pushes the current (now-pruned) data/tls/ca.crl to the broker. Run this
+#   3. Pushes the ACL and data/tls/ca.crl to the broker. Run this
 #      again any time after authenticator/provisioning.js's revokeCertificate
 #      regenerates the CRL — same "revoke is logical in the authenticator's DB until this runs"
 #      two-step shape as Tier B (see scripts/sync-mosquitto-scoresheet-acl.sh's own
@@ -54,23 +49,11 @@ if [[ ! -f "$TLS_DIR/ca.crt" ]]; then
   exit 1
 fi
 
-echo "Pruning revoked certificates past their own expiry (Atlas-DB only, no sudo)..."
-PRUNED=$(node -e "
-  const { Provisioning } = require('$DIR/authenticator');
-  Provisioning.pruneExpiredRevocations().then((result) => console.log(result.pruned))
-    .catch((e) => { console.error(e.message); process.exit(1); });
-")
-echo "  Pruned $PRUNED entr$([ "$PRUNED" = 1 ] && echo y || echo ies) no longer needed on the CRL."
-
 echo "Refreshing CRL Last/Next Update (Atlas-DB only, no sudo)..."
 node -e "require('$DIR/authenticator').Provisioning.refreshCrl().catch((e) => { console.error(e.message); process.exit(1); });"
-# Unconditional, even if nothing was pruned above — the CRL's nextUpdate window
-# only resets on regeneration. Running this script periodically is what's
-# supposed to keep the deployed CRL from ever going stale; if regeneration only
-# happened when there was something new to revoke, a quiet period would let the
-# nextUpdate clock run out anyway. See CRL_VALIDITY_DAYS's comment in
-# authenticator/provisioning.js.
-
+# The ACL too: a reload doesn't disconnect a revoked device that is still connected, but
+# without its rules it can no longer publish.
+"$DIR/scripts/sync-mosquitto-scoresheet-acl.sh"
 "$DIR/scripts/push-tier-a-crl.sh"
 
 echo "A connection without a valid, unrevoked certificate should now be refused on 8883:"
