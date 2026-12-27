@@ -2,10 +2,13 @@
 # authenticator-ctl.sh — operates the authenticator service. Installed root-owned as
 # /usr/local/sbin/openpiste-authenticator by scripts/install-authenticator-service.sh.
 #
-#   sudo openpiste-authenticator acl          push ACL and passwords to the broker
-#                                             (after pairing or revoking a device)
-#   sudo openpiste-authenticator crl          renew and push the CRL, and the ACL (after
-#                                             revoking a device); pistes stay connected
+#   sudo openpiste-authenticator acl          push ACL and passwords to the broker (after
+#                                             changing the username/password pool)
+#   sudo openpiste-authenticator add-slots apparatus 20
+#                                             room for more devices of a role
+#   sudo openpiste-authenticator crl          renew and push the CRL, and the ACL (takes
+#                                             the rights of a revoked device that is
+#                                             still connected); pistes stay connected
 #   sudo openpiste-authenticator update       install the authenticator code from Atlas's
 #                                             folder (after git pull) and restart it
 #   sudo openpiste-authenticator issue-cms    new broker certificate for Atlas
@@ -38,6 +41,13 @@ make_out() {
   trap 'rm -rf "$OUT"' EXIT
 }
 
+push_acl() {
+  make_out
+  as_auth broker-files "$OUT"
+  "$APP/scripts/push-broker-files.sh" "$OUT"
+  as_auth broker-files-installed "$OUT"
+}
+
 install_code() {
   local stage
   stage="$(mktemp -d /opt/.openpiste-authenticator.XXXXXX)"
@@ -61,16 +71,12 @@ install_code() {
 
 case "${1:-}" in
   acl)
-    make_out
-    as_auth broker-files "$OUT"
-    "$APP/scripts/push-broker-files.sh" "$OUT"
+    push_acl
     ;;
   crl)
     # The ACL too: a reload doesn't disconnect a revoked device that is still connected,
     # but without its rules it can no longer publish.
-    make_out
-    as_auth broker-files "$OUT"
-    "$APP/scripts/push-broker-files.sh" "$OUT"
+    push_acl
     as_auth refresh-crl
     "$APP/scripts/push-tier-a-crl.sh"
     ;;
@@ -79,6 +85,13 @@ case "${1:-}" in
     install_code
     systemctl restart "$UNIT"
     echo "Authenticator updated and restarted."
+    # The new version may have other access rules. The installed command, not this script,
+    # which is still the old version.
+    exec /usr/local/sbin/openpiste-authenticator acl
+    ;;
+  add-slots)
+    as_auth add-slots "${2:-}" "${3:-}"
+    push_acl
     ;;
   issue-cms)
     make_out
@@ -100,7 +113,7 @@ case "${1:-}" in
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '2,17s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

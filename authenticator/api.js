@@ -7,13 +7,20 @@
 // take and return plain JSON values.
 const Provisioning = require('./provisioning');
 const Pairing = require('./pairing');
+const Slots = require('./slots');
+const CrlRenewal = require('./crlRenewal');
 
 const api = {
   // Tier A
   async createTicket(role, deviceLabel, createdBy) { return Provisioning.createTicket(role, deviceLabel, createdBy); },
   async listTickets() { return Provisioning.listTickets(); },
   async listCertificates() { return Provisioning.listCertificates(); },
-  async revokeCertificate(id) { return Provisioning.revokeCertificate(id); },
+  // brokerError: null once the broker refuses the certificate, otherwise why not yet
+  async revokeCertificate(id) {
+    const cert = await Provisioning.revokeCertificate(id);
+    return cert && { ...cert, brokerError: await CrlRenewal.pushNow() };
+  },
+  async slotStats() { return Slots.stats(); },
   async purgeRevokedCertificates() { return Provisioning.purgeRevokedCertificates(); },
   // Tier B
   async assignCredential(deviceLabel) { return Pairing.assignCredential(deviceLabel); },

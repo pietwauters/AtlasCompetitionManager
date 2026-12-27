@@ -264,8 +264,8 @@ DB; the credential stays valid at the broker until this runs):
 ```
 
 Needs sudo — rewrites `/etc/mosquitto/passwd` and `/etc/mosquitto/acl.conf` from
-Atlas's current DB state (every non-revoked Tier B credential *and* Tier A
-certificate — see §5.1), then reloads Mosquitto. Safe to re-run any time — it fully
+Atlas's current DB state (every non-revoked Tier B credential, *and* the
+Tier A slots and certificates), then reloads Mosquitto. Safe to re-run any time — it fully
 regenerates rather than patches, so it's the same command whether you just topped up,
 just revoked, or just want to confirm the broker matches the DB.
 
@@ -279,6 +279,22 @@ just revoked, or just want to confirm the broker matches the DB.
   own `user` block, not from unscoped global rules — this script already accounts for
   it, but if you ever hand-edit `/etc/mosquitto/acl.conf`, use `pattern` for anything
   meant to be universal, not a bare `topic` line.
+
+**Slots (devices with a certificate).** Pairing a scoring device needs no command: the
+broker already has access rules for a fixed number of names, such as `apparatus-01` to
+`apparatus-60`, and pairing takes the next free one. These are not piste numbers. The
+script above has to run once after installing or upgrading, to write those rules.
+
+- Room for each kind: 60 scoring devices, 60 remotes, 60 scoresheets, 20 for video review.
+  The pairing page warns when five or fewer are left. To add 20:
+  `sudo openpiste-authenticator add-slots apparatus 20`, or without the separate service
+  `node authenticator/cli.js add-slots apparatus 20` followed by the script above.
+- Revoking a certificate on `/pairing.html` reaches the broker by itself. If it can't, the page
+  says why and it is tried again every hour.
+- A revoked device that is still connected stays connected until it is switched off. To take
+  its rights away at once: `sudo openpiste-authenticator crl`, or without the separate
+  service the script above.
+- The name of a revoked device is free again after a day, at the next run of the script.
 
 ### 5.3 The CMS's own broker certificate
 

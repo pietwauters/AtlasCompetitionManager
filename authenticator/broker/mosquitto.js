@@ -8,16 +8,21 @@ const fs   = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const db   = require('../db');
+const Slots = require('../slots');
 
 const CMS_CN = 'software-cms';
 
 const stmtCredentials = db.prepare('SELECT username, password FROM mqtt_credentials WHERE revoked_at IS NULL');
-const stmtDevices = db.prepare('SELECT role, device_id FROM tier_a_certificates WHERE revoked_at IS NULL');
+// Certificates without a slot: the CMS's own, and devices paired before there were slots.
+const stmtDevices = db.prepare(`
+  SELECT DISTINCT role, role || '-' || device_id AS name FROM tier_a_certificates
+  WHERE cn IS NULL AND revoked_at IS NULL
+`);
 const stmtRevokedDevices = db.prepare(`
-  SELECT DISTINCT role, device_id FROM tier_a_certificates r
-  WHERE revoked_at IS NOT NULL AND NOT EXISTS (
+  SELECT DISTINCT role, role || '-' || device_id AS name FROM tier_a_certificates r
+  WHERE cn IS NULL AND revoked_at IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM tier_a_certificates a
-    WHERE a.role = r.role AND a.device_id = r.device_id AND a.revoked_at IS NULL)
+    WHERE a.role = r.role AND a.device_id = r.device_id AND a.cn IS NULL AND a.revoked_at IS NULL)
 `);
 
 // CONFIRMED (2026-07-14/15, Mosquitto 2.0.18): a bare "topic" line outside a "user" block
@@ -57,32 +62,44 @@ function renderAcl({ credentials, devices, revokedDevices = [], authenticatorCn 
   const blocks = [];
   if (authenticatorCn !== CMS_CN) blocks.push(`user ${authenticatorCn}\n${RESPONSES}\n`);
   for (const { username } of credentials) blocks.push(`user ${username}\ntopic write openpiste/+/scoresheet/#\n`);
-  for (const { role, device_id: deviceId } of devices) {
-    const cn = `${role}-${deviceId}`;
-    blocks.push(`user ${cn}\ntopic write openpiste/+/${role}/#\n${cn === authenticatorCn ? `${RESPONSES}\n` : ''}`);
+  for (const { role, name } of devices) {
+    blocks.push(`user ${name}\ntopic write openpiste/+/${role}/#\n${name === authenticatorCn ? `${RESPONSES}\n` : ''}`);
   }
-  for (const { role, device_id: deviceId } of revokedDevices) {
-    blocks.push(`# revoked\nuser ${role}-${deviceId}\ntopic write openpiste/+/${role}/connection\n`);
+  for (const { role, name } of revokedDevices) {
+    blocks.push(`# revoked\nuser ${name}\ntopic write openpiste/+/${role}/connection\n`);
   }
   return `${HEADER}\n${blocks.join('\n')}`;
 }
 
-// Writes acl.conf and passwd to dir and returns what they contain.
+// Writes acl.conf and passwd to dir and returns what they contain. slots.json lists the
+// slots whose full rule is in acl.conf, for markInstalled() once the broker has it.
 function writeFiles(dir, authenticatorCn) {
   const credentials = stmtCredentials.all();
+  const slots = Slots.prepare();
+  const usable = slots.filter((s) => !s.revoked_at);
   const devices = stmtDevices.all();
+  const revokedDevices = [...stmtRevokedDevices.all(), ...slots.filter((s) => s.revoked_at)];
   const passwd = path.join(dir, 'passwd');
   fs.rmSync(passwd, { force: true });
   fs.writeFileSync(passwd, '', { mode: 0o600 }); // valid and empty when there are no credentials
   for (const { username, password } of credentials) {
     execFileSync('mosquitto_passwd', ['-b', passwd, username, password], { stdio: 'pipe' });
   }
-  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ credentials, devices, revokedDevices: stmtRevokedDevices.all(), authenticatorCn }), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ credentials, devices: [...devices, ...usable], revokedDevices, authenticatorCn }), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify(usable.map((s) => s.name)));
   return {
     credentials: credentials.length,
     certificates: devices.length,
-    cmsHasCertificate: devices.some((d) => `${d.role}-${d.device_id}` === CMS_CN),
+    slots: usable.length,
+    cmsHasCertificate: devices.some((d) => d.name === CMS_CN),
   };
 }
 
-module.exports = { CMS_CN, renderAcl, writeFiles };
+// After the files in dir have been installed at the broker.
+function markInstalled(dir) {
+  const names = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  Slots.markInstalled(names);
+  return names.length;
+}
+
+module.exports = { CMS_CN, renderAcl, writeFiles, markInstalled };
