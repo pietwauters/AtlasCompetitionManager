@@ -29,10 +29,14 @@ const stmtDeSlots = db.prepare(`
   FROM pipeline_slots ps LEFT JOIN strips s ON s.id = ps.strip_id
   WHERE ps.phase_id = ? AND ps.type = 'de'
 `);
-const stmtSlotOfficials = db.prepare('SELECT role, referee_id FROM pipeline_slot_officials WHERE slot_id = ?');
+const stmtSlotOfficials = db.prepare(`
+  SELECT role, referee_id FROM pipeline_slot_officials WHERE slot_id = ?
+  ORDER BY CASE role WHEN 'referee2' THEN 0 WHEN 'video_assistant' THEN 1 ELSE 2 END, role
+`);
 
-// pipeline_slot_officials.role → FIE Arbitre Role (assessors are not match referees)
-const OFFICIAL_ROLE = { referee2: 'A', video_assistant: 'V' };
+// pipeline_slot_officials.role → FIE Arbitre Role. Two referees sharing a slot are both P:
+// Atlas doesn't record who refereed which bout. A = the two judges of FIE t.48.
+const OFFICIAL_ROLE = { referee2: 'P', video_assistant: 'V', assessor1: 'A', assessor2: 'A' };
 
 // Competitors taking part in a phase: pool members, or anyone in a DE bout.
 function participantsOf(ph) {
@@ -234,8 +238,9 @@ function writeTourDePoules(w, ctx, ph, seq) {
         RangPoule: s.rank,
       });
     });
-    const poolRef = pool.referee_id || slot?.referee_id;
-    if (poolRef) w.empty('Arbitre', { REF: ctx.refId(poolRef) });
+    for (const o of officialsFor(ctx, pool.referee_id, slot)) {
+      w.empty('Arbitre', { REF: ctx.refId(o.id), Role: o.role });
+    }
     for (const b of poolBouts) {
       writeMatch(w, ctx, { ...b, strip_id: b.strip_id || pool.strip_id }, b.bout_order, slot);
     }

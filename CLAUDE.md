@@ -627,8 +627,9 @@ Output validates against `docs/FIE_XML/competitionSchema-v20.xsd` (checked with 
   never-confirmed are left out (check-in is the spec's "confirmation stage").
 - IDs: `fie_id` when present; otherwise the local row id, prefixed (`C`/`R`) only when
   other rows in the file do carry fie_ids, so the numbering spaces can't collide.
-- Officials per match: bout/slot referee = `P`, `referee2` = `A`, `video_assistant` = `V`;
-  assessors aren't exported. Cards → `CartonJaune`/`CartonRouge` counts per side.
+- Officials per pool and match: bout/slot referee and `referee2` = `P` (two `P` share the
+  bouts; who refereed which isn't recorded), `video_assistant` = `V`, assessors = `A` (the
+  judges of FIE t.48). Cards → `CartonJaune`/`CartonRouge` counts per side.
 - Teams: members are `<Tireur>`s inside each `<Equipe>` (§7.2.8); `Equipe Nation` only
   when every member shares one. Team DE = suite A (main) + suite B (bronze); each started
   relay is an `<Assaut>` whose scores are the match's running totals (5–3, 10–9 … 45–31,
