@@ -64,7 +64,12 @@ async function handleProvisionRequest(rawMessage, publishResponse) {
     return respond(publishResponse, deviceId, { status: 'denied', reason: 'invalid_or_expired_code' });
   }
 
-  console.log(`[OPP2] Tier A provisioning granted for ${deviceId} (role ${role}, serial ${result.serial})`);
+  if (result.noSlot) {
+    console.warn(`[OPP2] Tier A provisioning denied for ${deviceId} (role ${role}): no free slot; see the pairing page`);
+    return respond(publishResponse, deviceId, { status: 'denied', reason: 'no_free_slot' });
+  }
+
+  console.log(`[OPP2] Tier A provisioning granted for ${deviceId} (role ${role}, ${result.name}, serial ${result.serial})`);
   respond(publishResponse, deviceId, { status: 'granted', role, cert: result.certPem, ca_cert: result.caCertPem });
 }
 

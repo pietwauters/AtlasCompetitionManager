@@ -109,6 +109,10 @@ router.get('/tier-a/certificates', wrap(async (req, res) => {
   res.json(await Authenticator.listCertificates());
 }));
 
+router.get('/tier-a/slots', wrap(async (req, res) => {
+  res.json(await Authenticator.slotStats());
+}));
+
 router.post('/tier-a/certificates/:id/revoke', wrap(async (req, res) => {
   const cert = await Authenticator.revokeCertificate(req.params.id);
   if (!cert) return res.status(404).json({ error: 'Certificate not found' });

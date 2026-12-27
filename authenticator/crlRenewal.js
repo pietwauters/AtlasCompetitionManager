@@ -13,6 +13,14 @@ const RENEW_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 let timer = null;
 let lastError = null;
 
+// After a revocation: resolves to null, or to the reason why the broker doesn't know yet.
+// The hourly check then tries again.
+async function pushNow() {
+  if (!Provisioning.getCrlDeploymentStatus()) return 'the revocation list has not been installed at the broker yet';
+  await renew(true);
+  return lastError;
+}
+
 async function renew(force) {
   const status = Provisioning.getCrlDeploymentStatus();
   if (!status) return; // no CRL at the broker yet, or no broker here: installing does that
@@ -37,4 +45,4 @@ function start() {
   renew(true);
 }
 
-module.exports = { start };
+module.exports = { start, pushNow };

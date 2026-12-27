@@ -41,7 +41,11 @@
 #
 # Safe to re-run — fully regenerates the passwd/ACL files from the authenticator's DB each time
 # (not an incremental patch), so it's the same command whether you just topped up the
-# Tier B pool, revoked a Tier B device, or issued/revoked a Tier A certificate.
+# Tier B pool, revoked a Tier B device, or added slots.
+#
+# Pairing a Tier A device needs no run of this script: the file already holds a rule for
+# every slot (authenticator/slots.js). More slots: node authenticator/cli.js add-slots
+# apparatus 20, then this script.
 
 # The files themselves are made by authenticator/broker/mosquitto.js, the installation in
 # /etc/mosquitto by scripts/push-broker-files.sh. When the authenticator runs as its own
@@ -59,13 +63,14 @@ trap 'rm -rf "$TMP"' EXIT
 
 # As the owner of the database, also when this script runs as root: SQLite would
 # otherwise leave root-owned files next to it that Atlas cannot open.
+CLI=(node "$DIR/authenticator/cli.js")
 if [[ $EUID -eq 0 && "$OWNER" != root ]]; then
   chown "$OWNER" "$TMP"
-  sudo -u "$OWNER" node "$DIR/authenticator/cli.js" broker-files "$TMP"
-else
-  node "$DIR/authenticator/cli.js" broker-files "$TMP"
+  CLI=(sudo -u "$OWNER" "${CLI[@]}")
 fi
+"${CLI[@]}" broker-files "$TMP"
 "$DIR/scripts/push-broker-files.sh" "$TMP"
+"${CLI[@]}" broker-files-installed "$TMP"
 
 echo ""
 echo "Done. This does not make listener 8883 require a certificate or check revocation:"

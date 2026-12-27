@@ -77,13 +77,10 @@
             </select>
             <input x-model="tierALabel" placeholder="Label (e.g. Strip 3 scoring box)" style="margin-bottom:.5rem">
             <button class="primary" @click="issueTierATicket()">Issue ticket</button>
+            <p class="ticket-hint" id="slot-hint" x-show="slotHint()" x-text="slotHint()" style="margin-top:.5rem"></p>
             <p class="error" x-show="tierATicketError" x-text="tierATicketError"></p>
             <div class="notice-bar notice-ok" id="paired-notice" x-show="tierAPaired" style="margin-top:1rem;max-width:340px">
               <strong>Paired:</strong> <span x-text="tierAPaired?.name"></span>
-              <div x-show="tierAPaired?.isNew" style="margin-top:.4rem">
-                One step left before it may publish. On the broker machine, run
-                <code>scripts/sync-mosquitto-scoresheet-acl.sh</code>.
-              </div>
             </div>
             <div class="notice-bar notice-err" id="unpaired-notice" x-show="tierAProblem" style="margin-top:1rem;max-width:340px"
                  x-text="tierAProblem"></div>
@@ -99,8 +96,9 @@
             <div class="ticket-hint">Waiting for the device. This page shows when it has been paired.</div>
             <button @click="issueTierATicket()">New code</button>
             <div class="ticket-hint">
-              Was its previous certificate revoked? Then first reset the credentials on the
-              device: the broker refuses it, so its request cannot arrive.
+              Was its previous certificate revoked? Some devices then need a reset of their
+              credentials first. The ESP32 scoring device doesn't, with firmware from
+              28 December 2026 or later.
             </div>
           </div>
         </template>
@@ -113,6 +111,9 @@
                   @click="purgeTierARevoked()">Clear revoked from this list</button>
         </div>
 
+        <div class="notice-bar" id="revoke-notice" :class="revokeResult?.ok ? 'notice-ok' : 'notice-err'"
+             x-show="revokeResult" x-text="revokeResult?.text" style="margin-bottom:.75rem"></div>
+
         <template x-if="tierACertsLoaded && !serviceError && visibleTierACerts().length === 0">
           <div style="color:var(--clr-text-muted);font-size:.9rem">
             <span x-show="tierACerts.length === 0">No devices provisioned yet.</span>
@@ -123,12 +124,13 @@
           </div>
         </template>
         <table class="table-responsive" x-show="visibleTierACerts().length">
-          <thead><tr><th>Device</th><th>Role</th><th>Issued</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Device</th><th>Role</th><th>Name at the broker</th><th>Issued</th><th>Status</th><th></th></tr></thead>
           <tbody>
             <template x-for="c in visibleTierACerts()" :key="c.id">
               <tr>
                 <td data-label="Device" x-text="c.device_label || c.device_id"></td>
                 <td data-label="Role" x-text="c.role"></td>
+                <td data-label="Name at the broker" x-text="c.cn"></td>
                 <td data-label="Issued" x-text="c.issued_at"></td>
                 <td data-label="Status">
                   <span x-show="!c.revoked_at" style="color:var(--clr-success)">active</span>
@@ -142,8 +144,8 @@
           </tbody>
         </table>
         <p class="ticket-hint" x-show="tierACerts.some(c => c.revoked_at)" style="margin-top:.75rem">
-          The broker refuses a revoked device only once an admin has clicked
-          "Refresh CRL now" on the <a href="/admin.html">Admin page</a>.
+          A revoked device that is still connected stays connected until it is switched
+          off or loses its connection; it cannot connect again.
           "Clear revoked from this list" only tidies this page — it never un-revokes
           anything at the broker.
         </p>
@@ -255,7 +257,7 @@
     <template x-if="revoking && !isAtlasCert(revoking)">
       <div>
         <p>This cannot be undone. Use it for a device that is lost or no longer trusted.</p>
-        <p>To pair it again later, first reset the credentials on the device itself.</p>
+        <p>To pair it again later, issue a new ticket. Some devices first need a reset of their credentials.</p>
         <p>
           <strong>Only renewing?</strong> Then don't revoke: issue a ticket and enter the code
           on the device. The new certificate replaces the old one by itself.
@@ -292,7 +294,9 @@ function app() {
     tierACerts: [],
     tierACertsLoaded: false,
     tierAShowRevoked: false,
-    tierAPaired: null,   // { name, isNew } of the device that used the last ticket
+    tierAPaired: null,   // { name } of the device that used the last ticket
+    slots: null,         // per role: { role, total, installed, free, resting }
+    revokeResult: null,  // { ok, text }
     tierAProblem: '',
     revoking: null,
     serviceError: '',
@@ -309,7 +313,7 @@ function app() {
     },
 
     async init() {
-      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts()]);
+      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots()]);
     },
 
     // The authenticator can be a separate service that is down (503): keep what is on
@@ -377,6 +381,24 @@ function app() {
       this.tierACertsLoaded = true;
     },
 
+    async loadSlots() {
+      // An authenticator service that has not been updated yet doesn't know slots: no hint.
+      const res = await fetch('/api/pairing/tier-a/slots').catch(() => null);
+      this.slots = res?.ok ? await res.json() : null;
+    },
+
+    // Pairing takes a slot that was prepared at the broker (authenticator/slots.js).
+    slotHint() {
+      if (!this.slots) return '';
+      const s = this.slots.find(x => x.role === this.tierARole);
+      if (!s?.installed) {
+        return 'New devices cannot be paired yet. Once, on the broker machine, run ' +
+          'scripts/sync-mosquitto-scoresheet-acl.sh in the folder of Atlas.';
+      }
+      if (s.free > 5) return '';
+      return `Room for ${s.free} more device(s) of this kind. To make more room, see "Slots" in the admin manual.`;
+    },
+
     async issueTierATicket() {
       this.tierATicketError = '';
       this.tierAPaired = null;
@@ -416,9 +438,8 @@ function app() {
         const known = new Set(this._tierABefore.map(c => c.id));
         const cert = this.tierACerts.find(c => !known.has(c.id) && c.role === ticket.role);
         if (cert) {
-          // Same device and role: the broker's rules already cover it.
-          const isNew = !this._tierABefore.some(c => !c.revoked_at && c.device_id === cert.device_id && c.role === cert.role);
-          this.tierAPaired = { name: cert.device_label || cert.device_id, isNew };
+          this.tierAPaired = { name: cert.device_label || cert.device_id };
+          await this.loadSlots();
           this.tierALabel = '';
           return this.closeTicket();
         }
@@ -429,7 +450,7 @@ function app() {
       }
       if (this.tierASecondsLeft <= 0) {
         this.tierAProblem = 'The code expired without being used: no valid request arrived, whatever the device shows. ' +
-          'Check that it is connected to the broker. If its certificate was revoked, reset its credentials first.';
+          'Check that it is connected to the broker. If its certificate was revoked, it may need a reset of its credentials first.';
         this.closeTicket();
       }
     },
@@ -445,8 +466,20 @@ function app() {
 
     async revokeTierACert(cert) {
       this.revoking = null;
-      await fetch(`/api/pairing/tier-a/certificates/${cert.id}/revoke`, { method: 'POST' });
-      await this.loadTierACerts();
+      this.revokeResult = null;
+      this.tierAPaired = null;
+      const name = cert.device_label || cert.device_id;
+      const res = await fetch(`/api/pairing/tier-a/certificates/${cert.id}/revoke`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        this.revokeResult = { ok: false, text: `${name} was not revoked: ${data.error || `HTTP ${res.status}`}` };
+      } else if (data.brokerError) {
+        this.revokeResult = { ok: false, text: `${name} is revoked, but the broker doesn't know it yet and still ` +
+          `accepts it: ${data.brokerError}. This is tried again every hour, or use "Refresh CRL now" on the Admin page.` };
+      } else {
+        this.revokeResult = { ok: true, text: `${name} is revoked. If it is still connected, switch it off.` };
+      }
+      await Promise.all([this.loadTierACerts(), this.loadSlots()]);
     },
 
     async purgeTierARevoked() {

@@ -12,11 +12,18 @@ const commands = {
   async 'broker-files'(dir) {
     const cn = Config.IS_SERVICE ? require('./identity').CN : Mosquitto.CMS_CN;
     const r = Mosquitto.writeFiles(dir, cn);
-    console.log(`${r.credentials} Tier B credential(s), ${r.certificates} Tier A certificate(s).`);
+    console.log(`${r.credentials} Tier B credential(s), ${r.slots} slots, ${r.certificates} certificate(s) without a slot.`);
     if (!r.cmsHasCertificate) {
       console.error('WARNING: the CMS has no active certificate (software-cms): with this ACL the');
       console.error('  broker refuses its software/* messages.');
     }
+  },
+  // Once the broker has loaded the files in that folder
+  async 'broker-files-installed'(dir) {
+    console.log(`${Mosquitto.markInstalled(dir)} slots ready: pairing a device needs no further command.`);
+  },
+  async 'add-slots'(role, count) {
+    console.log(`${role}: ${require('./slots').add(role, Number(count))} slots. The broker still has to get their rules.`);
   },
   async 'refresh-crl'() {
     await Provisioning.refreshCrl();
@@ -31,9 +38,9 @@ const commands = {
   async identity() { await require('./identity').ensure(); },
 };
 
-const [, , name, dir] = process.argv;
+const [, , name, ...args] = process.argv;
 if (!Object.hasOwn(commands, name)) {
-  console.error(`Usage: node authenticator/cli.js ${Object.keys(commands).join('|')} [folder]`);
+  console.error(`Usage: node authenticator/cli.js ${Object.keys(commands).join('|')} [folder | role count]`);
   process.exit(2);
 }
-commands[name](dir).catch((e) => { console.error(e.message); process.exit(1); });
+commands[name](...args).catch((e) => { console.error(e.message); process.exit(1); });

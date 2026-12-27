@@ -8,6 +8,7 @@ const { promisify } = require('util');
 const { execFile } = require('child_process'); // only for the sudo push script
 const db     = require('./db');
 const CA     = require('./ca');
+const Slots  = require('./slots');
 
 const execFileAsync = promisify(execFile);
 
@@ -78,12 +79,12 @@ const stmtListTickets = db.prepare(`
 `);
 
 const stmtInsertCert = db.prepare(`
-  INSERT INTO tier_a_certificates (serial, device_id, role, device_label, cert_pem)
-  VALUES (@serial, @deviceId, @role, @deviceLabel, @certPem)
+  INSERT INTO tier_a_certificates (serial, device_id, role, device_label, cert_pem, cn)
+  VALUES (@serial, @deviceId, @role, @deviceLabel, @certPem, @cn)
 `);
 const stmtFindCertById = db.prepare('SELECT * FROM tier_a_certificates WHERE id = ?');
 const stmtListCerts = db.prepare(`
-  SELECT id, serial, device_id, role, device_label, issued_at, revoked_at
+  SELECT id, serial, device_id, role, device_label, COALESCE(cn, role || '-' || device_id) AS cn, issued_at, revoked_at
   FROM tier_a_certificates ORDER BY issued_at DESC
 `);
 const stmtRevokeCertRow = db.prepare(`
@@ -93,12 +94,21 @@ const stmtFindActiveCertsForDevice = db.prepare(`
   SELECT id FROM tier_a_certificates
   WHERE device_id = ? AND role = ? AND revoked_at IS NULL AND id != ?
 `);
+const stmtFindLegacyCert = db.prepare(`
+  SELECT 1 FROM tier_a_certificates
+  WHERE role = ? AND device_id = ? AND cn IS NULL AND revoked_at IS NULL
+`);
+const stmtCountActiveByCn = db.prepare(`
+  SELECT COUNT(*) AS n FROM tier_a_certificates WHERE cn = ? AND revoked_at IS NULL
+`);
 const stmtPurgeRevokedCerts = db.prepare(`
   DELETE FROM tier_a_certificates WHERE revoked_at IS NOT NULL
 `);
 function randomCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
+
+let lastPush = Promise.resolve();
 
 // Counted over all senders together: MQTT doesn't tell who sent a request, and the sender
 // chooses its device_id. Issuing another code while one is armed doesn't start a new count.
@@ -111,25 +121,47 @@ function countFailedCode() {
   console.warn(`[authenticator] ${MAX_FAILED_CODES} wrong ticket codes: cancelled ${changes} open code(s)`);
 }
 
-// CN is the authenticator's ({role}-{deviceId}) and maps directly to a Mosquitto
-// `user <CN>` ACL stanza: the CSR's own subject is discarded, only its key is used.
-// No ticket or ROLES check here: signCertificate gates external devices through a
-// redeemed ticket, and issueCmsCertificate is the one caller allowed role 'software'.
-function _issue({ role, deviceId, publicKey }) {
-  return CA.issueClientCertificate({ cn: `${role}-${deviceId}`, publicKey, days: CERT_DAYS });
-}
+// Uses up the ticket and picks the name for the certificate in one transaction, so two
+// requests can't get the same slot. The name is the authenticator's own choice and maps
+// directly to a Mosquitto `user <CN>` ACL stanza: the CSR's subject is discarded.
+// Without a slot nothing changes, and the ticket stays valid.
+const redeemAndClaim = db.transaction(({ ticket, role, deviceId }) => {
+  let slot = Slots.claim(role, deviceId);
+  if (!slot) {
+    // Paired before there were slots: its old name still has its rule at the broker.
+    if (!stmtFindLegacyCert.get(role, deviceId)) return { noSlot: true };
+    slot = { name: `${role}-${deviceId}`, isNew: false, isLegacy: true };
+  }
+  if (stmtRedeemTicket.run(ticket.id).changes !== 1) {
+    if (slot.isNew) Slots.release(slot.name);
+    return null; // redeemed meanwhile
+  }
+  return slot;
+});
+
+const recordCertificate = db.transaction((row, slot) => {
+  // Again: the slot may have been revoked while the certificate was being signed.
+  if (slot && !slot.isLegacy) Slots.hold(slot.name, row.deviceId);
+  return stmtInsertCert.run({ ...row, cn: slot && !slot.isLegacy ? slot.name : null }).lastInsertRowid;
+});
+
+const markRevoked = db.transaction((row) => {
+  CA.recordRevocation(row.serial, CA.certificateNotAfter(row.cert_pem));
+  stmtRevokeCertRow.run(row.id);
+  if (row.cn && stmtCountActiveByCn.get(row.cn).n === 0) Slots.rest(row.cn);
+});
 
 // Records a freshly-issued certificate and revokes whatever it supersedes. A
-// device/CN can only ever hold one live certificate at a time (a fresh grant
+// device can only ever hold one live certificate at a time (a fresh grant
 // overwrites its own storage — NVS on the firmware side, data/tls/software-client.*
 // for the CMS itself) — so any previous certificate for this exact device+role is
 // now provably unused and should stop being trusted, not linger as a separate
 // "active" row indefinitely. Re-provisioning/re-issuance is meant to supersede, not
 // accumulate.
-async function _recordAndSupersede({ serial, deviceId, role, deviceLabel, certPem }) {
-  const { lastInsertRowid } = stmtInsertCert.run({ serial, deviceId, role, deviceLabel, certPem });
-  for (const row of stmtFindActiveCertsForDevice.all(deviceId, role, lastInsertRowid)) {
-    await Provisioning.revokeCertificate(row.id);
+async function _recordAndSupersede(row, slot) {
+  const newId = recordCertificate(row, slot);
+  for (const old of stmtFindActiveCertsForDevice.all(row.deviceId, row.role, newId)) {
+    await Provisioning.revokeCertificate(old.id);
   }
 }
 
@@ -158,8 +190,8 @@ const Provisioning = {
 
   // Device side, via authenticator/mqttProvisioning.js — verifies the ticket and the
   // CSR, signs it with the authenticator's CA, and records the issuance. Resolves to
-  // { certPem, caCertPem, serial }, or null if the ticket is invalid, expired or
-  // already redeemed. Rejects if the CSR is malformed or its signature is invalid.
+  // { certPem, caCertPem, serial, name }, null if the ticket is invalid, expired or
+  // already redeemed, or { noSlot: true }. Rejects if the CSR is malformed or its signature is invalid.
   async signCertificate({ code, role, deviceId, deviceLabel, csrPem }) {
     if (!ROLES.includes(role)) return null;
     if (!DEVICE_ID_RE.test(deviceId || '')) return null;
@@ -171,17 +203,25 @@ const Provisioning = {
 
     // A malformed or tampered CSR is refused before the ticket is used up.
     const publicKey = await CA.verifyCsr(csrPem);
-    if (stmtRedeemTicket.run(ticket.id).changes !== 1) return null; // redeemed meanwhile
+    const slot = redeemAndClaim.immediate({ ticket, role, deviceId });
+    if (!slot || slot.noSlot) return slot;
 
-    const { certPem, caCertPem, serial } = await _issue({ role, deviceId, publicKey });
+    let issued;
+    try {
+      issued = await CA.issueClientCertificate({ cn: slot.name, publicKey, days: CERT_DAYS });
+    } catch (e) {
+      if (slot.isNew) Slots.release(slot.name);
+      throw e;
+    }
+    const { certPem, caCertPem, serial } = issued;
     // The device itself never sends a label in practice (the firmware's
     // /provision form only asks for the ticket code and role) — fall back to
     // whatever the operator typed when issuing the ticket, since that's already
     // the meaningful name for this device and shouldn't need re-entering.
     const label = deviceLabel || ticket.device_label || null;
-    await _recordAndSupersede({ serial, deviceId, role, deviceLabel: label, certPem });
+    await _recordAndSupersede({ serial, deviceId, role, deviceLabel: label, certPem }, slot);
 
-    return { certPem, caCertPem, serial };
+    return { certPem, caCertPem, serial, name: slot.name };
   },
 
   // Self-issuance for Atlas's own OPP2 client — the "shouldn't the CMS itself
@@ -199,8 +239,8 @@ const Provisioning = {
   // dir: where to write them (default: the CA's folder, which is Atlas's when embedded).
   async issueCmsCertificate(dir = TLS_DIR) {
     const keys = await CA.generateKeyPair();
-    const { certPem, caCertPem, serial } = await _issue({
-      role: 'software', deviceId: 'cms', publicKey: keys.publicKey,
+    const { certPem, caCertPem, serial } = await CA.issueClientCertificate({
+      cn: 'software-cms', publicKey: keys.publicKey, days: CERT_DAYS,
     });
     await _recordAndSupersede({
       serial, deviceId: 'cms', role: 'software', deviceLabel: 'Atlas CMS (self)', certPem,
@@ -215,14 +255,13 @@ const Provisioning = {
   },
 
   // Records the revocation for the CRL, marks the row revoked and rewrites ca.crl.
-  // Actually cutting broker access still needs scripts/sync-mosquitto-tier-a.sh to
-  // push the new CRL to Mosquitto — same two-step shape as Tier B revocation
-  // (authenticator/pairing.js's revokeCredential + scripts/sync-mosquitto-scoresheet-acl.sh).
+  // The broker only knows after pushCrlToBroker(); api.js does both for the operator. A
+  // certificate that is replaced waits for the next push: if the answer with the new one
+  // got lost, the device still needs the old one.
   async revokeCertificate(id) {
     const row = stmtFindCertById.get(id);
     if (!row || row.revoked_at) return row || null;
-    CA.recordRevocation(row.serial, CA.certificateNotAfter(row.cert_pem));
-    stmtRevokeCertRow.run(id);
+    markRevoked(row);
     await CA.writeCrl(CRL_VALIDITY_DAYS);
     return stmtFindCertById.get(id);
   },
@@ -250,10 +289,15 @@ const Provisioning = {
   // right owner, then runs *only* the privileged part through sudo, which needs a one-time
   // sudoers grant for PUSH_CRL_SCRIPT. Without it this rejects with sudo's own "a password
   // is required" on stderr. -n: never wait for a password on a terminal.
-  async pushCrlToBroker() {
-    await this.refreshCrl();
-    await execFileAsync('sudo', ['-n', PUSH_CRL_SCRIPT]);
-    return { ranAt: new Date().toISOString() };
+  // One push at a time.
+  pushCrlToBroker() {
+    const push = async () => {
+      await this.refreshCrl();
+      await execFileAsync('sudo', ['-n', PUSH_CRL_SCRIPT]);
+      return { ranAt: new Date().toISOString() };
+    };
+    lastPush = lastPush.then(push, push);
+    return lastPush;
   },
 
   // No-sudo staleness check for the CMS's own warning banner — see
