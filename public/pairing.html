@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/theme-init.js"></script>
   <style>
+    [x-cloak]{display:none!important}
     .ticket-card{background:var(--clr-bg);border:1px solid var(--clr-border);
                  border-radius:12px;padding:1.5rem;max-width:340px;text-align:center;
                  display:flex;flex-direction:column;align-items:center;gap:.75rem}
@@ -48,6 +49,9 @@
   </div>
 </header>
 <main class="layout-data">
+  <div class="notice-bar notice-err" x-show="serviceError" x-cloak>
+    <strong>Pairing is not available:</strong> <span x-text="serviceError"></span>
+  </div>
 
   <!-- ── Device-locked credentials (Tier A) ─────────────────────────────────────── -->
   <section class="card">
@@ -74,6 +78,15 @@
             <input x-model="tierALabel" placeholder="Label (e.g. Strip 3 scoring box)" style="margin-bottom:.5rem">
             <button class="primary" @click="issueTierATicket()">Issue ticket</button>
             <p class="error" x-show="tierATicketError" x-text="tierATicketError"></p>
+            <div class="notice-bar notice-ok" id="paired-notice" x-show="tierAPaired" style="margin-top:1rem;max-width:340px">
+              <strong>Paired:</strong> <span x-text="tierAPaired?.name"></span>
+              <div x-show="tierAPaired?.isNew" style="margin-top:.4rem">
+                One step left before it may publish. On the broker machine, run
+                <code>scripts/sync-mosquitto-scoresheet-acl.sh</code>.
+              </div>
+            </div>
+            <div class="notice-bar notice-err" id="unpaired-notice" x-show="tierAProblem" style="margin-top:1rem;max-width:340px"
+                 x-text="tierAProblem"></div>
           </div>
         </template>
 
@@ -83,7 +96,12 @@
             <div class="ticket-hint">Role: <span x-text="tierATicket.role"></span></div>
             <div class="ticket-hint" :class="{expiring: tierASecondsLeft <= 30}"
                  x-text="tierASecondsLeft > 0 ? ('Expires in ' + tierASecondsLeft + 's') : 'Expired'"></div>
+            <div class="ticket-hint">Waiting for the device. This page shows when it has been paired.</div>
             <button @click="issueTierATicket()">New code</button>
+            <div class="ticket-hint">
+              Was its previous certificate revoked? Then first reset the credentials on the
+              device: the broker refuses it, so its request cannot arrive.
+            </div>
           </div>
         </template>
       </div>
@@ -95,7 +113,7 @@
                   @click="purgeTierARevoked()">Clear revoked from this list</button>
         </div>
 
-        <template x-if="tierACertsLoaded && visibleTierACerts().length === 0">
+        <template x-if="tierACertsLoaded && !serviceError && visibleTierACerts().length === 0">
           <div style="color:var(--clr-text-muted);font-size:.9rem">
             <span x-show="tierACerts.length === 0">No devices provisioned yet.</span>
             <span x-show="tierACerts.length > 0">
@@ -117,16 +135,15 @@
                   <span x-show="c.revoked_at" style="color:var(--clr-text-muted)">revoked</span>
                 </td>
                 <td data-label="">
-                  <button x-show="!c.revoked_at" class="danger" @click="revokeTierACert(c)">Revoke</button>
+                  <button x-show="!c.revoked_at" class="danger" @click="revoking = c">Revoke</button>
                 </td>
               </tr>
             </template>
           </tbody>
         </table>
         <p class="ticket-hint" x-show="tierACerts.some(c => c.revoked_at)" style="margin-top:.75rem">
-          Revoking regenerates the certificate revocation list (CRL) in Atlas's own
-          database, but the broker only enforces it once an admin runs
-          <code>scripts/sync-mosquitto-tier-a.sh</code> to push the updated CRL.
+          The broker refuses a revoked device only once an admin has clicked
+          "Refresh CRL now" on the <a href="/admin.html">Admin page</a>.
           "Clear revoked from this list" only tidies this page — it never un-revokes
           anything at the broker.
         </p>
@@ -183,7 +200,7 @@
                   @click="purgeTierBRevoked()">Clear revoked from this list</button>
         </div>
 
-        <template x-if="loaded && visibleDevices().length === 0">
+        <template x-if="loaded && !serviceError && visibleDevices().length === 0">
           <div style="color:var(--clr-text-muted);font-size:.9rem">
             <span x-show="devices.length === 0">No devices paired yet.</span>
             <span x-show="devices.length > 0">
@@ -224,6 +241,33 @@
   </section>
 
 </main>
+
+<div class="modal-backdrop" x-show="revoking" x-cloak @click.self="revoking = null">
+  <div class="modal-box">
+    <h3>Revoke the certificate of <span x-text="revoking?.device_label || revoking?.device_id"></span>?</h3>
+    <template x-if="revoking && isAtlasCert(revoking)">
+      <p class="error">
+        This is Atlas's own certificate. Without it, Atlas loses its connection to the broker,
+        and with it all scoring devices, until it gets a new one from the command line
+        (<code>scripts/provision-cms-client-cert.sh</code>).
+      </p>
+    </template>
+    <template x-if="revoking && !isAtlasCert(revoking)">
+      <div>
+        <p>This cannot be undone. Use it for a device that is lost or no longer trusted.</p>
+        <p>To pair it again later, first reset the credentials on the device itself.</p>
+        <p>
+          <strong>Only renewing?</strong> Then don't revoke: issue a ticket and enter the code
+          on the device. The new certificate replaces the old one by itself.
+        </p>
+      </div>
+    </template>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem">
+      <button @click="revoking = null">Cancel</button>
+      <button class="danger" id="confirm-revoke" @click="revokeTierACert(revoking)">Revoke</button>
+    </div>
+  </div>
+</div>
 <script src="/js/nav.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script>
@@ -248,7 +292,13 @@ function app() {
     tierACerts: [],
     tierACertsLoaded: false,
     tierAShowRevoked: false,
+    tierAPaired: null,   // { name, isNew } of the device that used the last ticket
+    tierAProblem: '',
+    revoking: null,
+    serviceError: '',
     _tierATimer: null,
+    _tierABefore: [],    // certificates when the ticket was issued
+    _tierAUsedTicks: 0,
 
     visibleDevices() {
       return this.tierBShowRevoked ? this.devices : this.devices.filter(d => !d.revoked_at);
@@ -262,13 +312,28 @@ function app() {
       await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts()]);
     },
 
+    // The authenticator can be a separate service that is down (503): keep what is on
+    // screen and say so, instead of treating the error as a list.
+    async getJson(path, current) {
+      try {
+        const res = await fetch('/api/pairing' + path);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        this.serviceError = '';
+        return data;
+      } catch (e) {
+        this.serviceError = e.message;
+        return current;
+      }
+    },
+
     async loadDevices() {
-      this.devices = await fetch('/api/pairing/devices').then(r => r.json()).catch(() => []);
+      this.devices = await this.getJson('/devices', this.devices);
       this.loaded = true;
     },
 
     async loadPoolStats() {
-      this.poolStats = await fetch('/api/pairing/pool-stats').then(r => r.json()).catch(() => null);
+      this.poolStats = await this.getJson('/pool-stats', this.poolStats);
     },
 
     async assign() {
@@ -308,12 +373,15 @@ function app() {
     },
 
     async loadTierACerts() {
-      this.tierACerts = await fetch('/api/pairing/tier-a/certificates').then(r => r.json()).catch(() => []);
+      this.tierACerts = await this.getJson('/tier-a/certificates', this.tierACerts);
       this.tierACertsLoaded = true;
     },
 
     async issueTierATicket() {
       this.tierATicketError = '';
+      this.tierAPaired = null;
+      this.tierAProblem = '';
+      await this.loadTierACerts();
       const res = await fetch('/api/pairing/tier-a/tickets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -326,18 +394,51 @@ function app() {
       }
       this.tierATicket = data;
       this.tierASecondsLeft = data.ttlMinutes * 60;
+      this._tierABefore = this.tierACerts;
+      this._tierAUsedTicks = 0;
       clearInterval(this._tierATimer);
-      this._tierATimer = setInterval(() => {
-        this.tierASecondsLeft--;
-        if (this.tierASecondsLeft <= 0) {
-          clearInterval(this._tierATimer);
-          this.tierATicket = null;
-          this.loadTierACerts();
+      this._tierATimer = setInterval(() => this.tierATick(data), 1000);
+    },
+
+    async tierATick(ticket) {
+      this.tierASecondsLeft--;
+      if (this.tierASecondsLeft % 2 && this.tierASecondsLeft > 0) return; // ask every 2 s
+      const tickets = await this.getJson('/tier-a/tickets', []);
+      if (this.tierATicket?.id !== ticket.id) return; // closed or replaced meanwhile
+      if (tickets.find(t => t.id === ticket.id)?.redeemed_at) {
+        await this.loadTierACerts();
+        const known = new Set(this._tierABefore.map(c => c.id));
+        const cert = this.tierACerts.find(c => !known.has(c.id) && c.role === ticket.role);
+        if (cert) {
+          // Same device and role: the broker's rules already cover it.
+          const isNew = !this._tierABefore.some(c => !c.revoked_at && c.device_id === cert.device_id && c.role === cert.role);
+          this.tierAPaired = { name: cert.device_label || cert.device_id, isNew };
+          this.tierALabel = '';
+          return this.closeTicket();
         }
-      }, 1000);
+        // The code is used up just before the certificate is signed: allow it a moment.
+        if (++this._tierAUsedTicks < 5) return;
+        this.tierAProblem = 'The code was used, but no certificate was issued. See the log of the authenticator.';
+        return this.closeTicket();
+      }
+      if (this.tierASecondsLeft <= 0) {
+        this.tierAProblem = 'The code expired without being used: no valid request arrived, whatever the device shows. ' +
+          'Check that it is connected to the broker. If its certificate was revoked, reset its credentials first.';
+        this.closeTicket();
+      }
+    },
+
+    closeTicket() {
+      clearInterval(this._tierATimer);
+      this.tierATicket = null;
+    },
+
+    isAtlasCert(cert) {
+      return cert.role === 'software';
     },
 
     async revokeTierACert(cert) {
+      this.revoking = null;
       await fetch(`/api/pairing/tier-a/certificates/${cert.id}/revoke`, { method: 'POST' });
       await this.loadTierACerts();
     },
