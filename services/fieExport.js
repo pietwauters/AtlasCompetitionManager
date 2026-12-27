@@ -58,7 +58,7 @@ const stmtReferencedReferees = db.prepare(`
   UNION SELECT referee_id FROM bouts WHERE phase_id IN (SELECT id FROM ph) AND referee_id IS NOT NULL
   UNION SELECT referee_id FROM sl WHERE referee_id IS NOT NULL
   UNION SELECT referee_id FROM pipeline_slot_officials
-        WHERE slot_id IN (SELECT id FROM sl) AND role IN ('referee2', 'video_assistant')
+        WHERE slot_id IN (SELECT id FROM sl)
 `);
 const stmtReferee = db.prepare(`
   SELECT r.id, r.level, p.first_name, p.last_name, p.gender, p.nationality,
