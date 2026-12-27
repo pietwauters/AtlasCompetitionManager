@@ -131,7 +131,21 @@ restore runs the installation script again to move the data.
   anonymous client nor Atlas's certificate can publish a response; the socket's method and
   argument checks; service down and restarted; Atlas creating no authenticator database.
   Embedded mode: the same exchange, and the same ACL rules as the old script.
-- **Still to do on the Pi**, because it needs root, systemd and two real users: the
-  installation script and its four checks, running it twice, a grant to a box, `acl`,
-  `crl`, `update`, the "Refresh CRL now" button, a reboot, `--revert`, and a failover
-  bundle with restore.
+- **Done 2026-12-27, on the Pi 4 with a real box:** the installation script and its four
+  checks, twice; the box reconnecting with the certificate it had before the move; `acl`,
+  `crl`, `update` and the "Refresh CRL now" button; revocation shutting the box out;
+  pairing after a reset of the box, and renewal over its existing mTLS connection; a
+  reboot; `--revert`, with the box and the serial counter intact, and pairing in embedded
+  mode; installing again; a failover bundle, restored on the same Pi, and pairing after it.
+- **Not tested:** a restore on a second machine, first boot of a new Pi image with the
+  service, and a start without internet (below).
+
+**Found during the test**
+- A box whose certificate was revoked cannot ask for a new one: the broker refuses it. It
+  must first discard its certificate (reset on its `/provision` page, code on the box).
+  `pairing.html` does not say so, nor does it refresh when a device has been paired.
+- The Pi has no clock of its own and started with a date from September until NTP
+  corrected it. Until then the broker refuses certificates issued after that date. Without
+  internet the clock probably stays wrong, and all Tier A devices are refused: to be tested.
+- `restore-failover-bundle.sh` made its safety copy of `atlas.db` while Atlas was running
+  and without the write-ahead log, so recent changes could be missing from it. Fixed.

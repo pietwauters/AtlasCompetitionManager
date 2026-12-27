@@ -518,7 +518,7 @@ causes. **CMS self-authentication (2026-07-15):** Atlas's own OPP2 client now al
 authenticates via its own cert (CN `software-cms`) rather than publishing `software/*`
 anonymously, closing a spoofing gap.
 
-### Authenticator as its own service — built 2026-12-25, NOT yet tested on the Pi
+### Authenticator as its own service — built 2026-12-25, tested on the Pi 2026-12-27
 Splitting the provisioning authority (CA, tickets, Tier A/B) out of Atlas; plan in
 `docs/authenticator-split-plan.md`, this step in `docs/authenticator-step3-design.md`.
 Two modes, `AUTHENTICATOR` in `.env`: **service** (own user `openpiste-auth`, systemd,

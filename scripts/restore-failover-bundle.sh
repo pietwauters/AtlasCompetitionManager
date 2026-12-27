@@ -8,10 +8,10 @@
 #
 # What this does, in order:
 #   1. Extracts the bundle (prompts for the password used to create it).
-#   2. Backs up this server's OWN current data/atlas.db, data/tls/ and data/authenticator/ first (reversible
+#   2. Stops Atlas (best-effort — fine if it wasn't running, e.g. a cold standby).
+#   3. Backs up this server's OWN current data/atlas.db, data/tls/ and data/authenticator/ first (reversible
 #      — if something's wrong, you can put them back) — same pattern as every other
 #      sudo-gated config change in this project's scripts.
-#   3. Stops Atlas (best-effort — fine if it wasn't running, e.g. a cold standby).
 #   4. Overwrites data/atlas.db, data/tls/ and data/authenticator/ with the bundle's contents.
 #   5. If Mosquitto is on this same host, re-establishes broker trust/ACL/CRL from the
 #      now-restored files: install-broker-cert.sh (push ca/server certs so the broker
@@ -78,10 +78,21 @@ if [[ "$CONFIRM" != "y" && "$CONFIRM" != "Y" ]]; then
   exit 1
 fi
 
+echo "Stopping Atlas (if running under pm2 here)..."
+if [[ "$SERVICE_MODE" == 1 ]]; then
+  sudo -u "$ATLAS_USER" -H pm2 stop atlas 2>/dev/null || true
+else
+  command -v pm2 &>/dev/null && pm2 stop atlas 2>/dev/null || true
+fi
+
 STAMP=$(date +%Y%m%d%H%M%S)
 if [[ -f "$DATA_DIR/atlas.db" ]]; then
   echo "Backing up this server's own current data/atlas.db -> atlas.db.bak-$STAMP"
   cp -a "$DATA_DIR/atlas.db" "$DATA_DIR/atlas.db.bak-$STAMP"
+  # The latest changes can still be in the write-ahead log. SQLite finds it by name.
+  for ext in wal shm; do
+    if [[ -f "$DATA_DIR/atlas.db-$ext" ]]; then cp -a "$DATA_DIR/atlas.db-$ext" "$DATA_DIR/atlas.db.bak-$STAMP-$ext"; fi
+  done
 fi
 if [[ -d "$DATA_DIR/tls" ]]; then
   echo "Backing up this server's own current data/tls/ -> tls.bak-$STAMP"
@@ -90,13 +101,6 @@ fi
 if [[ -d "$DATA_DIR/authenticator" ]]; then
   echo "Backing up this server's own current data/authenticator/ -> authenticator.bak-$STAMP"
   cp -a "$DATA_DIR/authenticator" "$DATA_DIR/authenticator.bak-$STAMP"
-fi
-
-echo "Stopping Atlas (if running under pm2 here)..."
-if [[ "$SERVICE_MODE" == 1 ]]; then
-  sudo -u "$ATLAS_USER" -H pm2 stop atlas 2>/dev/null || true
-else
-  command -v pm2 &>/dev/null && pm2 stop atlas 2>/dev/null || true
 fi
 
 echo "Installing restored data/atlas.db and data/tls/..."

@@ -1763,7 +1763,7 @@ the only two exit paths.
   above) but unimplemented — no Atlas code publishes `var/video_review` at all yet;
   there's no video-review tool built (Atlas only *subscribes*/handles an incoming one)
 
-### Authenticator as its own service (split plan step 3) — built 2026-12-25, NOT tested on the Pi
+### Authenticator as its own service (split plan step 3) — built 2026-12-25, tested on the Pi 2026-12-27
 
 Design: `docs/authenticator-step3-design.md`; plan: `docs/authenticator-split-plan.md`.
 Branch `feat/authenticator-own-process`, on top of `main` (which received pool flights and
@@ -1780,9 +1780,10 @@ steps 2a/2b on 2026-12-24).
   the rest of Atlas working, and neither an anonymous client nor Atlas's own certificate able
   to forge a provisioning response. Embedded mode passes too, with the same ACL rules as the
   old script. `check-architecture.sh`: 0 hard-rule failures.
-- **Not verified:** everything that needs root, systemd or two real users: the installation
-  script as a whole, `--revert`, the `openpiste-authenticator` commands, the failover scripts
-  in service mode, first boot, and a reboot. Test list: section 8 of the design.
+- **Verified on the Pi 4 with a real box, 2026-12-27:** installation, `--revert`, the
+  commands, pairing, renewal, revocation, a reboot and a failover restore on the same Pi.
+  Not verified: a restore on a second machine, first boot with the service, and a start
+  without internet. Results and findings: section 8 of the design.
 
 ### Kiosk waiting-room displays — complete, 2026-07-27
 Two new full-screen, auto-scrolling display pages for a spectator/waiting-room monitor,
