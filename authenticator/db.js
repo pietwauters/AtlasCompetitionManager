@@ -57,12 +57,12 @@ function migrate() {
 
 migrate();
 
-// Tables copied from atlas.db, with the columns to read there. created_by was a
-// user id; it becomes that user's name.
+// Tables copied from atlas.db: the columns as they were at the split (001_initial.sql),
+// so columns added here later don't matter. created_by was a user id; it becomes that
+// user's name.
 const IMPORTS = [
   ['mqtt_credentials', 'id, username, password, device_label, created_at, assigned_at, revoked_at'],
-  ['tier_a_tickets', `id, code, role, device_label,
-     (SELECT username FROM atlas.users u WHERE u.id = t.created_by), created_at, expires_at, redeemed_at`],
+  ['tier_a_tickets', 'id, code, role, device_label, created_by, created_at, expires_at, redeemed_at'],
   ['tier_a_certificates', 'id, serial, device_id, role, device_label, cert_pem, issued_at, revoked_at'],
   // From Atlas migration 049 (step 2a). Copying these matters: without the counters,
   // ca.js would import OpenSSL's old ca-db/ again and reuse serial numbers.
@@ -92,10 +92,9 @@ function importFromAtlasOnce() {
         for (const [table, columns] of IMPORTS) {
           if (!atlasTables.has(table)) continue;
           if (table === 'tier_a_tickets' && !atlasTables.has('users')) continue;
-          // dynamic-sql-ok: table name from the fixed IMPORTS list above
-          const target = db.prepare(`PRAGMA main.table_info(${table})`).all().map((c) => c.name).join(', ');
+          const source = columns.replace('created_by', '(SELECT username FROM atlas.users u WHERE u.id = t.created_by)');
           // dynamic-sql-ok: table and columns from the fixed IMPORTS list above
-          counts[table] = db.prepare(`INSERT INTO main.${table} (${target}) SELECT ${columns} FROM atlas.${table} t`).run().changes;
+          counts[table] = db.prepare(`INSERT INTO main.${table} (${columns}) SELECT ${source} FROM atlas.${table} t`).run().changes;
         }
       }
       const summary = Object.entries(counts).map(([t, n]) => `${t} ${n}`).join(', ') || 'nothing to import';
