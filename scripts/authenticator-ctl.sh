@@ -4,7 +4,8 @@
 #
 #   sudo openpiste-authenticator acl          push ACL and passwords to the broker
 #                                             (after pairing or revoking a device)
-#   sudo openpiste-authenticator crl          renew and push the CRL; restarts the broker
+#   sudo openpiste-authenticator crl          renew and push the CRL, and the ACL (after
+#                                             revoking a device); pistes stay connected
 #   sudo openpiste-authenticator update       install the authenticator code from Atlas's
 #                                             folder (after git pull) and restart it
 #   sudo openpiste-authenticator issue-cms    new broker certificate for Atlas
@@ -65,6 +66,11 @@ case "${1:-}" in
     "$APP/scripts/push-broker-files.sh" "$OUT"
     ;;
   crl)
+    # The ACL too: a reload doesn't disconnect a revoked device that is still connected,
+    # but without its rules it can no longer publish.
+    make_out
+    as_auth broker-files "$OUT"
+    "$APP/scripts/push-broker-files.sh" "$OUT"
     as_auth refresh-crl
     "$APP/scripts/push-tier-a-crl.sh"
     ;;
@@ -94,7 +100,7 @@ case "${1:-}" in
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,17s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

@@ -4,23 +4,29 @@
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
-const { execFileSync } = require('child_process'); // only for the sudo push script
+const { promisify } = require('util');
+const { execFile } = require('child_process'); // only for the sudo push script
 const db     = require('./db');
 const CA     = require('./ca');
 
+const execFileAsync = promisify(execFile);
+
 const TICKET_TTL_MINUTES = 5;
+// Wrong codes accepted while any code is armed, before all of them are cancelled
+// (deployment.md §8, recommended: at most 10).
+const MAX_FAILED_CODES = 10;
 const CERT_DAYS = 400; // deployment-scale per docs/level2.md §30.5, not the CA's own multi-year life
 
 // The CRL's own nextUpdate window. A relying party (Mosquitto/OpenSSL) refuses to
 // trust a CRL once this window has passed, regardless of whether anything on it
-// changed — and this CRL is pushed to the broker by a manual/cron script, not
-// fetched live, so a missed sync doesn't just risk a late-propagating revocation,
+// changed — and this CRL is pushed to the broker (crlRenewal.js: at every start and
+// weekly), not fetched live, so a missed push doesn't just risk a late-propagating revocation,
 // it eventually rejects every Tier A certificate at once (confirmed the hard way,
 // 2026-08-15: a CRL last synced 2026-07-14/15 went stale ~30 days later and broke
 // mTLS broker-wide, including the CMS's own always-valid certificate). 180 days
-// gives a wide safety margin for a manually-run sync; actual revocation
-// propagation speed is governed entirely by how often sync-mosquitto-tier-a.sh
-// runs, not by this window — see docs/implementation-notes/mosquitto-security.md.
+// gives a wide safety margin for an authenticator that is switched off between events;
+// actual revocation propagation speed is governed entirely by how often the CRL is
+// pushed, not by this window — see docs/implementation-notes/mosquitto-security.md.
 const CRL_VALIDITY_DAYS = 180;
 // How close to staleness before the CMS surfaces a warning (see getCrlDeploymentStatus).
 const CRL_WARNING_DAYS = 14;
@@ -39,9 +45,9 @@ const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const DEPLOYED_CRL_PATH = '/etc/mosquitto/certs/ca.crl';
 
 // The privileged tail of Tier A CRL sync (push, listener-conf rewrite, broker
-// restart) — split into its own script (2026-08-24) precisely so it alone can be
-// granted passwordless sudo, without also elevating pruneExpiredRevocations/
-// refreshCrl below, which must keep running as the same unprivileged user that
+// reload) — split into its own script (2026-08-24) precisely so it alone can be
+// granted passwordless sudo, without also elevating refreshCrl
+// below, which must keep running as the same unprivileged user that
 // owns data/tls/. See pushCrlToBroker() and scripts/push-tier-a-crl.sh's header.
 const PUSH_CRL_SCRIPT = path.join(__dirname, '..', 'scripts', 'push-tier-a-crl.sh');
 
@@ -51,15 +57,23 @@ const stmtInsertTicket = db.prepare(`
 `);
 const stmtFindLiveByCode = db.prepare(`
   SELECT * FROM tier_a_tickets
-  WHERE code = ? AND redeemed_at IS NULL AND expires_at > datetime('now')
+  WHERE code = ? AND redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
+`);
+const stmtCountArmed = db.prepare(`
+  SELECT COUNT(*) AS n FROM tier_a_tickets
+  WHERE redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
+`);
+const stmtDisarmAll = db.prepare(`
+  UPDATE tier_a_tickets SET disarmed_at = datetime('now')
+  WHERE redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
 `);
 // Conditional, so that of two requests with the same code only one redeems it.
 const stmtRedeemTicket = db.prepare(`
   UPDATE tier_a_tickets SET redeemed_at = datetime('now')
-  WHERE id = ? AND redeemed_at IS NULL AND expires_at > datetime('now')
+  WHERE id = ? AND redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
 `);
 const stmtListTickets = db.prepare(`
-  SELECT id, code, role, device_label, created_at, expires_at, redeemed_at
+  SELECT id, code, role, device_label, created_at, expires_at, redeemed_at, disarmed_at
   FROM tier_a_tickets ORDER BY created_at DESC LIMIT 50
 `);
 
@@ -82,13 +96,19 @@ const stmtFindActiveCertsForDevice = db.prepare(`
 const stmtPurgeRevokedCerts = db.prepare(`
   DELETE FROM tier_a_certificates WHERE revoked_at IS NOT NULL
 `);
-// upper(): serials written by the old openssl code could be lower-case hex.
-const stmtDeleteCertBySerial = db.prepare(`
-  DELETE FROM tier_a_certificates WHERE upper(serial) = ?
-`);
-
 function randomCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+}
+
+// Counted over all senders together: MQTT doesn't tell who sent a request, and the sender
+// chooses its device_id. Issuing another code while one is armed doesn't start a new count.
+let failedCodes = 0;
+function countFailedCode() {
+  if (stmtCountArmed.get().n === 0) { failedCodes = 0; return; }
+  if (++failedCodes < MAX_FAILED_CODES) return;
+  failedCodes = 0;
+  const { changes } = stmtDisarmAll.run();
+  console.warn(`[authenticator] ${MAX_FAILED_CODES} wrong ticket codes: cancelled ${changes} open code(s)`);
 }
 
 // CN is the authenticator's ({role}-{deviceId}) and maps directly to a Mosquitto
@@ -119,6 +139,7 @@ const Provisioning = {
   // createdBy: who issues it, as a label (the CMS user's name).
   createTicket(role, deviceLabel, createdBy) {
     if (!ROLES.includes(role)) throw new Error(`Invalid role: ${role}`);
+    if (stmtCountArmed.get().n === 0) failedCodes = 0;
     let code;
     for (let attempt = 0; attempt < 10; attempt++) {
       code = randomCode();
@@ -143,7 +164,10 @@ const Provisioning = {
     if (!ROLES.includes(role)) return null;
     if (!DEVICE_ID_RE.test(deviceId || '')) return null;
     const ticket = stmtFindLiveByCode.get(code);
-    if (!ticket || ticket.role !== role) return null;
+    if (!ticket || ticket.role !== role) {
+      countFailedCode();
+      return null;
+    }
 
     // A malformed or tampered CSR is refused before the ticket is used up.
     const publicKey = await CA.verifyCsr(csrPem);
@@ -214,48 +238,22 @@ const Provisioning = {
     return { purged: changes };
   },
 
-  // A revoked certificate's CRL entry only needs to exist until the certificate's
-  // own original expiry passes — after that, the TLS handshake already rejects it
-  // for being expired regardless of CRL presence, so keeping the entry any longer
-  // serves no security purpose, only unbounded growth (see
-  // docs/implementation-notes/mosquitto-security.md's revocation-scaling note).
-  // Drops those revocations, rewrites ca.crl to match, and drops the corresponding
-  // certificate row if one is still present (it may already be gone via
-  // purgeRevokedCertificates()). Called from scripts/sync-mosquitto-tier-a.sh, the
-  // same script that already has to run after any revocation to push the CRL.
-  async pruneExpiredRevocations() {
-    const serials = CA.pruneExpiredRevocations(new Date());
-    if (serials.length === 0) return { pruned: 0 };
-    await CA.writeCrl(CRL_VALIDITY_DAYS);
-    const deleteMany = db.transaction((list) => {
-      for (const serial of list) stmtDeleteCertBySerial.run(serial);
-    });
-    deleteMany(serials);
-    return { pruned: serials.length };
-  },
-
   // Unconditionally rewrites data/tls/ca.crl with a fresh Last/Next Update, even if
-  // nothing was revoked or pruned since the last run — scripts/sync-mosquitto-
-  // tier-a.sh pushes a freshly-dated CRL on every routine run, since otherwise the
-  // deployed CRL's nextUpdate never resets and it goes stale on schedule.
+  // nothing was revoked since the last run: otherwise the deployed CRL's nextUpdate never
+  // resets and it goes stale on schedule.
   async refreshCrl() {
     await CA.writeCrl(CRL_VALIDITY_DAYS);
   },
 
-  // The admin.html "Refresh CRL now" button's server-side entry point — the
-  // in-process equivalent of running scripts/sync-mosquitto-tier-a.sh by hand.
-  // Deliberately calls pruneExpiredRevocations/refreshCrl directly (unprivileged,
-  // correct data/tls/ ownership) rather than shelling out to the full CLI script,
-  // then execs *only* the privileged tail via sudo. Requires a one-time sudoers
-  // grant for PUSH_CRL_SCRIPT specifically (see docs/e-scoresheet-standalone-design.md
-  // §3.3.1's "Key files" note / the deploy instructions this ships with) — without
-  // it this throws with sudo's own "a password is required" on stderr, which the
-  // caller should surface as-is rather than a generic 500.
+  // Renews the CRL and has the broker load it: admin.html's "Refresh CRL now" button and
+  // the automatic renewal (crlRenewal.js). Writes the CRL in this process, so it keeps the
+  // right owner, then runs *only* the privileged part through sudo, which needs a one-time
+  // sudoers grant for PUSH_CRL_SCRIPT. Without it this rejects with sudo's own "a password
+  // is required" on stderr. -n: never wait for a password on a terminal.
   async pushCrlToBroker() {
-    const { pruned } = await this.pruneExpiredRevocations();
     await this.refreshCrl();
-    execFileSync('sudo', [PUSH_CRL_SCRIPT], { stdio: 'pipe' });
-    return { pruned, ranAt: new Date().toISOString() };
+    await execFileAsync('sudo', ['-n', PUSH_CRL_SCRIPT]);
+    return { ranAt: new Date().toISOString() };
   },
 
   // No-sudo staleness check for the CMS's own warning banner — see

@@ -19,9 +19,8 @@ const commands = {
     }
   },
   async 'refresh-crl'() {
-    const { pruned } = await Provisioning.pruneExpiredRevocations();
     await Provisioning.refreshCrl();
-    console.log(`CRL rewritten, ${pruned} expired entr${pruned === 1 ? 'y' : 'ies'} dropped.`);
+    console.log('CRL rewritten.');
   },
   // software-client.key and .crt for the CMS, in the given folder
   async 'issue-cms'(dir) {

@@ -17,6 +17,7 @@ const auth        = require('./middleware/auth');
 const OPP2        = require('./lib/opp2Client');
 const AuthenticatorLink = require('./lib/authenticatorLink');
 console.log(`[authenticator] mode: ${AuthenticatorLink.mode}`);
+if (AuthenticatorLink.embedded) AuthenticatorLink.embedded.CrlRenewal.start(); // the service does it itself
 const _brokerUrl = Settings.get('opp2_broker_url');
 if (_brokerUrl) {
   OPP2.connect(_brokerUrl)

@@ -92,7 +92,7 @@
           <span x-show="crlRefreshing">Refreshing…</span>
         </button>
         <span style="font-size:.75rem;color:var(--clr-warn-text);margin-left:.4rem">
-          Needs a one-time sudoers grant (present when the authenticator runs as a service) — see <code>scripts/push-tier-a-crl.sh</code>. Falls back to
+          Atlas normally renews it by itself, every week. Needs a one-time sudoers grant (present when the authenticator runs as a service) — see <code>scripts/push-tier-a-crl.sh</code>. Falls back to
           running <code>./scripts/sync-mosquitto-tier-a.sh</code> yourself if that hasn't been set up.
         </span>
       </div>
@@ -440,7 +440,7 @@ function app() {
         const r = await fetch('/api/opp2/crl/refresh', { method: 'POST' });
         const d = await r.json();
         if (!r.ok) { this.showNotice(d.error || 'CRL refresh failed', true); return; }
-        this.showNotice('CRL refreshed and pushed to the broker (' + d.pruned + ' expired entr' + (d.pruned === 1 ? 'y' : 'ies') + ' pruned)');
+        this.showNotice('CRL refreshed and pushed to the broker');
         await this.loadStatus();
       } finally {
         this.crlRefreshing = false;

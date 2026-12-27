@@ -405,7 +405,13 @@ function app() {
       if (this.tierASecondsLeft % 2 && this.tierASecondsLeft > 0) return; // ask every 2 s
       const tickets = await this.getJson('/tier-a/tickets', []);
       if (this.tierATicket?.id !== ticket.id) return; // closed or replaced meanwhile
-      if (tickets.find(t => t.id === ticket.id)?.redeemed_at) {
+      const state = tickets.find(t => t.id === ticket.id);
+      if (state?.disarmed_at) {
+        this.tierAProblem = 'This code was cancelled: too many wrong codes were received. ' +
+          'Issue a new one. If nobody mistyped a code, another device on this network may be guessing.';
+        return this.closeTicket();
+      }
+      if (state?.redeemed_at) {
         await this.loadTierACerts();
         const known = new Set(this._tierABefore.map(c => c.id));
         const cert = this.tierACerts.find(c => !known.has(c.id) && c.role === ticket.role);

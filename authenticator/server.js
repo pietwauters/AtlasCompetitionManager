@@ -15,6 +15,7 @@ const mqtt  = require('mqtt');
 const CA    = require('./ca');
 const Admin = require('./admin');
 const Identity = require('./identity');
+const CrlRenewal = require('./crlRenewal');
 const { REQUEST_TOPIC, handleProvisionRequest } = require('./mqttProvisioning');
 
 let client = null;
@@ -45,6 +46,8 @@ async function main() {
   });
   client.on('error', (e) => console.error('[authenticator] MQTT error:', e.message));
   client.on('offline', () => console.warn('[authenticator] broker not reachable, retrying'));
+
+  CrlRenewal.start();
 
   const stop = () => {
     socket.close();

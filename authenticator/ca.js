@@ -39,10 +39,6 @@ const stmtInsertRevocation = db.prepare(`
 const stmtListRevocations = db.prepare(
   'SELECT serial, revoked_at, expires_at FROM authenticator_revocations ORDER BY serial'
 );
-const stmtListExpiredRevocations = db.prepare(
-  'SELECT serial FROM authenticator_revocations WHERE expires_at < ?'
-);
-const stmtDeleteRevocation = db.prepare('DELETE FROM authenticator_revocations WHERE serial = ?');
 
 // ── The library, loaded on first use ─────────────────────────────────────────
 // Loaded lazily so that an unsupported Node version only stops provisioning,
@@ -175,19 +171,12 @@ function certificateNotAfter(certPem) {
 }
 
 // ── Revocation and the CRL ───────────────────────────────────────────────────
+// Revocations are kept for good, also past the certificate's own expiry: with a clock that
+// has gone back, an expired certificate is valid again and only the CRL still stops it.
 function recordRevocation(serial, expiresAt) {
   importLegacyCaDb();
   stmtInsertRevocation.run(serial.toUpperCase(), new Date().toISOString(), new Date(expiresAt).toISOString());
 }
-
-// Drops revocations of certificates past their own expiry (the handshake refuses
-// those anyway). Returns the serials dropped.
-const pruneExpiredRevocations = db.transaction((now) => {
-  importLegacyCaDb();
-  const serials = stmtListExpiredRevocations.all(now.toISOString()).map((r) => r.serial);
-  for (const s of serials) stmtDeleteRevocation.run(s);
-  return serials;
-});
 
 // Writes data/tls/ca.crl from the revocations table. Calls are queued, so CRLs are
 // written in the order of their numbers.
@@ -229,5 +218,5 @@ function crlNumberExtension(n) {
 module.exports = {
   TLS_DIR, CA_CERT, CRL_FILE,
   verifyCsr, issueClientCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
-  recordRevocation, pruneExpiredRevocations, writeCrl,
+  recordRevocation, writeCrl,
 };

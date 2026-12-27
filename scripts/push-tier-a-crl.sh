@@ -3,11 +3,11 @@
 # sync-mosquitto-tier-a.sh (2026-08-24) so it can be granted passwordless sudo on
 # its own without also elevating the unprivileged CRL-regeneration step.
 #
-# Split rationale: sync-mosquitto-tier-a.sh's first two steps
-# (Provisioning.pruneExpiredRevocations/refreshCrl) write data/tls/ca.crl as
+# Split rationale: sync-mosquitto-tier-a.sh's first step
+# (Provisioning.refreshCrl) writes data/tls/ca.crl as
 # whatever user runs them — normally the same unprivileged user the Atlas server
 # itself runs as. If a browser-triggered "refresh CRL" button ran that whole
-# script under `sudo`, those two steps would run as root too and leave
+# script under `sudo`, that step would run as root too and leave
 # data/tls/ca.crl root-owned, breaking
 # every future non-sudo write by the Atlas process. This script never touches
 # data/tls/ for writing — only reads ca.crl to copy it into /etc/mosquitto/certs
@@ -43,10 +43,7 @@ fi
 echo "Pushing CRL to $MOSQ_CERTS (needs sudo)..."
 sudo install -o root -g mosquitto -m 640 "$TLS_DIR/ca.crl" "$MOSQ_CERTS/ca.crl"
 
-echo "Backing up $MOSQ_CONF..."
-sudo cp -a "$MOSQ_CONF" "$MOSQ_CONF.bak-tier-a-$(date +%Y%m%d%H%M%S)"
-
-echo "Updating listener 8883's config (require_certificate, use_identity_as_username, crlfile)..."
+# Listener 8883 needs require_certificate, use_identity_as_username and crlfile.
 # mosquitto.conf is root:root 644 — readable directly, but writing needs sudo. Edit a
 # user-writable copy, then push it back into place.
 TMP_CONF=$(mktemp)
@@ -102,14 +99,26 @@ if in_8883:
 with open(conf_path, "w") as f:
     f.writelines(out)
 
-print("Listener 8883 config updated.")
 PYEOF
 
-sudo install -o root -g root -m 644 "$TMP_CONF" "$MOSQ_CONF"
-rm -f "$TMP_CONF"
-
-echo "Restarting mosquitto..."
-sudo systemctl restart mosquitto
+# Mosquitto reads a listener's settings only when it starts, but the CRL also on a reload
+# (tested with 2.0.18), and a reload doesn't disconnect any piste. So: restart only when
+# the settings changed, which is normally only the first time.
+if cmp -s "$TMP_CONF" "$MOSQ_CONF"; then
+  rm -f "$TMP_CONF"
+  if systemctl is-active --quiet mosquitto; then
+    echo "Reloading mosquitto (connections stay up)..."
+    sudo systemctl reload mosquitto
+  else
+    echo "Mosquitto is not running: it reads the new CRL when it starts."
+  fi
+else
+  echo "Listener 8883's settings changed: backing up $MOSQ_CONF and restarting mosquitto..."
+  sudo cp -a "$MOSQ_CONF" "$MOSQ_CONF.bak-tier-a-$(date +%Y%m%d%H%M%S)"
+  sudo install -o root -g root -m 644 "$TMP_CONF" "$MOSQ_CONF"
+  rm -f "$TMP_CONF"
+  sudo systemctl restart mosquitto
+fi
 
 echo ""
 echo "Done. Verify with:"

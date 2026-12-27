@@ -6,7 +6,7 @@
 // never opens its database or its CA.
 const http = require('http');
 
-const TIMEOUT_MS = 30000; // pushing the CRL restarts the broker
+const TIMEOUT_MS = 30000; // pushing the CRL may restart the broker
 
 const METHODS = [
   'createTicket', 'listTickets', 'listCertificates', 'revokeCertificate', 'purgeRevokedCertificates',
