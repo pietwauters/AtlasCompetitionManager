@@ -13,6 +13,12 @@ const CMS_CN = 'software-cms';
 
 const stmtCredentials = db.prepare('SELECT username, password FROM mqtt_credentials WHERE revoked_at IS NULL');
 const stmtDevices = db.prepare('SELECT role, device_id FROM tier_a_certificates WHERE revoked_at IS NULL');
+const stmtRevokedDevices = db.prepare(`
+  SELECT DISTINCT role, device_id FROM tier_a_certificates r
+  WHERE revoked_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM tier_a_certificates a
+    WHERE a.role = r.role AND a.device_id = r.device_id AND a.revoked_at IS NULL)
+`);
 
 // CONFIRMED (2026-07-14/15, Mosquitto 2.0.18): a bare "topic" line outside a "user" block
 // only reaches anonymous connections; an authenticated client gets only its own "user"
@@ -43,7 +49,10 @@ topic write openpiste/+/x_ST37_SettingsManager/#
 
 // authenticatorCn: the identity that may publish provisioning responses: the
 // authenticator's own as a service, the CMS's when embedded in Atlas.
-function renderAcl({ credentials, devices, authenticatorCn }) {
+// revokedDevices: a reload keeps a revoked device connected, so it loses everything except
+// its connection message. Without that the broker also drops its Last Will, and the piste
+// would stay "online" for good after the device has gone.
+function renderAcl({ credentials, devices, revokedDevices = [], authenticatorCn }) {
   const RESPONSES = 'topic write openpiste/_system/authenticator/#';
   const blocks = [];
   if (authenticatorCn !== CMS_CN) blocks.push(`user ${authenticatorCn}\n${RESPONSES}\n`);
@@ -51,6 +60,9 @@ function renderAcl({ credentials, devices, authenticatorCn }) {
   for (const { role, device_id: deviceId } of devices) {
     const cn = `${role}-${deviceId}`;
     blocks.push(`user ${cn}\ntopic write openpiste/+/${role}/#\n${cn === authenticatorCn ? `${RESPONSES}\n` : ''}`);
+  }
+  for (const { role, device_id: deviceId } of revokedDevices) {
+    blocks.push(`# revoked\nuser ${role}-${deviceId}\ntopic write openpiste/+/${role}/connection\n`);
   }
   return `${HEADER}\n${blocks.join('\n')}`;
 }
@@ -65,7 +77,7 @@ function writeFiles(dir, authenticatorCn) {
   for (const { username, password } of credentials) {
     execFileSync('mosquitto_passwd', ['-b', passwd, username, password], { stdio: 'pipe' });
   }
-  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ credentials, devices, authenticatorCn }), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ credentials, devices, revokedDevices: stmtRevokedDevices.all(), authenticatorCn }), { mode: 0o600 });
   return {
     credentials: credentials.length,
     certificates: devices.length,
