@@ -82,7 +82,7 @@ revert() {
   rm -f "$UNIT_FILE" "$SUDOERS" "$ENV_FILE" "$CTL"
   rm -rf "$APP"
   systemctl daemon-reload
-  grep -rl "^$MARK" /etc/sudoers.d 2>/dev/null | xargs -r sed -i "s|^$MARK||"
+  { grep -rl "^$MARK" /etc/sudoers.d 2>/dev/null || true; } | xargs -r sed -i "s|^$MARK||"
   set_mode embedded
   bash "$DIR/scripts/sync-mosquitto-scoresheet-acl.sh"
   restart_pm2
