@@ -24,7 +24,7 @@ via **OPP2** (OpenPiste Protocol 2, MQTT + JSON). Atlas must eventually speak OP
 | Runtime | Node.js + Express | Same as companion `mqtt-web`; runs on Pi |
 | Database | SQLite via `better-sqlite3` | Synchronous, zero server process, trivial Pi backup |
 | Schema migrations | Numbered `.sql` files in `db/migrations/` | Applied by `db/migrator.js` on every server start |
-| Frontend | HTMX + Alpine.js v3, no build step | No transpiler, no bundler; CDN scripts in HTML |
+| Frontend | HTMX + Alpine.js v3, no build step | No transpiler, no bundler; libraries served from `public/js/`, never from a CDN |
 | Real-time push | Server-Sent Events (SSE) | Simpler than WebSockets for server→browser |
 | Process mgmt | PM2 | Same as `mqtt-web` |
 
@@ -128,6 +128,13 @@ someone forgot to tokenize.
 This was a real, previously-invisible bug, not just a style nit: before the 2026-08-29/30
 cleanup, `style.css`'s own shared `.badge`/`.chip` component had zero dark-mode handling,
 and the "Running" status badge was unreadable pastel-on-dark as a result.
+
+### Everything must work without internet
+Venues without internet are common. A page never loads a script, style, font or image from
+another host (`scripts/check-architecture.sh` enforces it); libraries go in `public/js/`,
+e.g. `/js/alpinejs.min.js`. Until 2026-12-27, 16 pages, including the scoresheet and the DE
+tableau, loaded Alpine from a CDN and were dead without a connection. Solutions must not
+depend on one platform: Atlas also has to run on ordinary PCs and laptops.
 
 ### The OPP2 spec lives only in OpenPiste/protocols — no local copy
 The specification lives only at **https://github.com/OpenPiste/protocols**

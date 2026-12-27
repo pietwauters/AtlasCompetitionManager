@@ -268,6 +268,20 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────
+# Venues often have no internet: a page must never load a script, style, font or image
+# from another host. Ordinary links (<a href>) are fine.
+echo
+echo "== Resources from other hosts (public/, escoresheet/) =="
+EXTERNAL=$(grep -rnE '<(script|img|iframe|source|audio|video)[^>]*src=["'"'"']?(https?:)?//|<link[^>]*href=["'"'"']?(https?:)?//|@import[^;]*//|url\(["'"'"']?(https?:)?//' \
+  public escoresheet --include='*.html' --include='*.css' || true)
+if [ -n "$EXTERNAL" ]; then
+  echo "$EXTERNAL" | cut -c1-160 | sed 's/^/  FAIL: /'
+  FAIL=$((FAIL+$(echo "$EXTERNAL" | wc -l)))
+else
+  echo "  (none)"
+fi
+
+# ─────────────────────────────────────────────────────────────────────────
 echo
 echo "== Summary =="
 echo "  warnings: $WARN"
