@@ -1763,6 +1763,27 @@ the only two exit paths.
   above) but unimplemented — no Atlas code publishes `var/video_review` at all yet;
   there's no video-review tool built (Atlas only *subscribes*/handles an incoming one)
 
+### Authenticator as its own service (split plan step 3) — built 2026-12-25, NOT tested on the Pi
+
+Design: `docs/authenticator-step3-design.md`; plan: `docs/authenticator-split-plan.md`.
+Branch `feat/authenticator-own-process`, on top of `main` (which received pool flights and
+steps 2a/2b on 2026-12-24).
+
+- **Decided by the user:** names `openpiste-auth` (user) and `authenticator` (certificate
+  CN); systemd for the authenticator while Atlas stays on pm2; keep embedded mode; code in
+  `/opt`, data in `/var/lib`. The first draft kept both in `atlas`'s home folder, which
+  `openpiste-auth` could not have reached.
+- **Bug found while building:** `authenticator/package.json` with `"main": "server.js"` made
+  `require('../authenticator')` start the service; it must stay `index.js`.
+- **Verified on the development machine** (one user, two processes, temporary Mosquitto):
+  pairing, revocation, restarts including a stale socket, 503 while the service is down with
+  the rest of Atlas working, and neither an anonymous client nor Atlas's own certificate able
+  to forge a provisioning response. Embedded mode passes too, with the same ACL rules as the
+  old script. `check-architecture.sh`: 0 hard-rule failures.
+- **Not verified:** everything that needs root, systemd or two real users: the installation
+  script as a whole, `--revert`, the `openpiste-authenticator` commands, the failover scripts
+  in service mode, first boot, and a reboot. Test list: section 8 of the design.
+
 ### Kiosk waiting-room displays — complete, 2026-07-27
 Two new full-screen, auto-scrolling display pages for a spectator/waiting-room monitor,
 linked from a new "Kiosk displays" card on `public/admin.html`:
