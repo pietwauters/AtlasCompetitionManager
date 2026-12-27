@@ -518,6 +518,20 @@ causes. **CMS self-authentication (2026-07-15):** Atlas's own OPP2 client now al
 authenticates via its own cert (CN `software-cms`) rather than publishing `software/*`
 anonymously, closing a spoofing gap.
 
+### Authenticator as its own service — built 2026-12-25, tested on the Pi 2026-12-27
+Splitting the provisioning authority (CA, tickets, Tier A/B) out of Atlas; plan in
+`docs/authenticator-split-plan.md`, this step in `docs/authenticator-step3-design.md`.
+Two modes, `AUTHENTICATOR` in `.env`: **service** (own user `openpiste-auth`, systemd,
+code in `/opt/openpiste-authenticator`, CA and database in `/var/lib/openpiste-authenticator`)
+and **embedded** (default: inside Atlas, data in `data/`). Rules:
+- Atlas code uses only `lib/authenticatorLink.js`, never `require('../authenticator')`:
+  that would create an authenticator database in Atlas's own `data/` in service mode.
+- Nothing under `authenticator/` may require Atlas code or hold a system path (paths come
+  from `authenticator/config.js`), and nothing there may depend on systemd.
+- A new function for Atlas goes in `authenticator/api.js` **and** the list in `client.js`.
+- Service mode runs a copy: after changing `authenticator/`, `sudo openpiste-authenticator
+  update` (`sudo update.sh` does it too).
+
 ### Mid-competition failover bundle — complete, 2026-07-15
 `scripts/create-failover-bundle.sh`/`restore-failover-bundle.sh` — AES-256-encrypted 7z
 bundle of `data/atlas.db` + `data/tls/` (including the CA key) for a pre-provisioned
@@ -854,6 +868,9 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `lib/refereeMatching.js` | Pure one-group referee assignment + Hall/König shortfall certificates |
 | `lib/deFormation.js` | FIE DE tableau seeding (buildSeedPositions, buildDE) |
 | `lib/opp2Client.js` | OPP2 MQTT client singleton |
+| `lib/authenticatorLink.js` | Atlas's only way to the authenticator, embedded or over its local socket |
+| `scripts/install-authenticator-service.sh` | Makes the authenticator its own service; `--revert` goes back |
+| `scripts/authenticator-ctl.sh` | `sudo openpiste-authenticator acl\|crl\|update\|issue-cms\|server-cert\|status` |
 | `lib/opp2Composer.js` | Builds/publishes OPP2 messages (fencers, match, score, record) |
 | `services/phases.js` | Orchestrator: findById/findByCompetition, close/simulate/reopen/delete (mixed pool+DE logic), re-exports the two files below |
 | `services/poolPhases.js` | Pool-specific: calcOptions, create, calculateRankings |

@@ -111,6 +111,10 @@ sudo -u "$TARGET_USER" pm2 restart atlas \
   || sudo -u "$TARGET_USER" pm2 start "$APP_DIR/server.js" --name atlas --cwd "$APP_DIR"
 sudo -u "$TARGET_USER" pm2 save
 
+echo "==> Making the authenticator its own service"
+bash scripts/install-authenticator-service.sh \
+  || echo "!! The authenticator service is not running correctly, see above. Atlas itself is installed."
+
 touch /opt/.atlas-firstboot-done
 systemctl disable atlas-firstboot.service || true
 

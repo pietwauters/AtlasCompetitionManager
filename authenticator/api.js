@@ -1,0 +1,41 @@
+'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Piet Wauters
+// What a CMS may ask of the authenticator, and nothing more: no access to the CA key,
+// no arbitrary signing. The same functions serve both modes: called directly when
+// embedded, or by name over the local socket (admin.js, client.js). All are async, and
+// take and return plain JSON values.
+const Provisioning = require('./provisioning');
+const Pairing = require('./pairing');
+
+const api = {
+  // Tier A
+  async createTicket(role, deviceLabel, createdBy) { return Provisioning.createTicket(role, deviceLabel, createdBy); },
+  async listTickets() { return Provisioning.listTickets(); },
+  async listCertificates() { return Provisioning.listCertificates(); },
+  async revokeCertificate(id) { return Provisioning.revokeCertificate(id); },
+  async purgeRevokedCertificates() { return Provisioning.purgeRevokedCertificates(); },
+  // Tier B
+  async assignCredential(deviceLabel) { return Pairing.assignCredential(deviceLabel); },
+  async listCredentials() { return Pairing.listCredentials(); },
+  async revealCredential(id) { return Pairing.revealCredential(id); },
+  async revokeCredential(id) { return Pairing.revokeCredential(id) || null; },
+  async purgeRevokedCredentials() { return Pairing.purgeRevokedCredentials(); },
+  async createPoolBatch(count) {
+    if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error('count must be 1 to 500');
+    return Pairing.createPoolBatch(count);
+  },
+  async poolStats() { return Pairing.poolStats(); },
+  // CRL
+  async crlStatus() { return Provisioning.getCrlDeploymentStatus(); },
+  async pushCrl() {
+    try {
+      return await Provisioning.pushCrlToBroker();
+    } catch (e) {
+      // The push script's or sudo's own message ("a password is required") says more.
+      throw new Error((e.stderr && e.stderr.toString().trim()) || e.message);
+    }
+  },
+};
+
+module.exports = api;

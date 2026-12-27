@@ -117,6 +117,21 @@ echo "==> Running database migrations"
 run_as_app_user node -e "require('./db/migrator').migrate(); console.log('    DB ready.');"
 
 # ---------------------------------------------------------------------------
+# 3a. The authenticator service runs its own, root-owned copy of the code
+#     (docs/authenticator-step3-design.md), so it needs its own update.
+# ---------------------------------------------------------------------------
+AUTH_CTL=/usr/local/sbin/openpiste-authenticator
+if [[ -x "$AUTH_CTL" ]]; then
+  if $IS_ROOT; then
+    echo "==> Updating the authenticator service"
+    bash "$APP_DIR/scripts/authenticator-ctl.sh" update
+  else
+    echo "    The authenticator service still runs its old code. To update it too:"
+    echo "      sudo bash scripts/authenticator-ctl.sh update"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 3b. Scoresheet MQTT credential pool + CMS broker certificate (sudo only) —
 #     same idempotent scripts install.sh uses (scripts/seed-credential-pool.js,
 #     scripts/issue-cms-certificate.js); both skip cleanly if already

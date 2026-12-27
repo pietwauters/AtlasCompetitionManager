@@ -230,6 +230,8 @@ Each step leaves a working system and is tested on the Pi before the next one.
    `data/tls/` ownership and sudo grant moved to the authenticator's user. Atlas stops
    handling provisioning. The broker configuration goes through the broker platform
    layer (see Platforms), implemented for Linux in this step.
+   **Built 2026-12-25**, see `docs/authenticator-step3-design.md`; tested on
+   the Pi with a real box 2026-12-27 (section 8 of that document).
 4. **Own UI.** The pairing pages move to the authenticator, with a link from Atlas's admin
    page.
 5. **Installation.** First boot installs the broker, then the authenticator (which creates

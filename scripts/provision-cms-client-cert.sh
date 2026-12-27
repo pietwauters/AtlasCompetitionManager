@@ -37,6 +37,9 @@
 
 set -euo pipefail
 
+CTL=/usr/local/sbin/openpiste-authenticator
+if [[ -x "$CTL" ]]; then exec sudo "$CTL" issue-cms; fi
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ ! -f "$DIR/data/tls/ca.key" || ! -f "$DIR/data/tls/ca.crt" ]]; then

@@ -51,6 +51,15 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB_PATH="$DIR/data/atlas.db"
 TLS_DIR="$DIR/data/tls"
 AUTH_DB_PATH="$DIR/data/authenticator/authenticator.db"
+# With the authenticator as its own service, its database and the CA are in a folder only
+# it (and root) can read. The bundle has the same layout either way.
+SERVICE_DATA=/var/lib/openpiste-authenticator
+CA_SRC="$TLS_DIR"
+if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
+  if [[ $EUID -ne 0 ]]; then echo "Run this with sudo: the authenticator's data is private." >&2; exit 1; fi
+  AUTH_DB_PATH="$SERVICE_DATA/authenticator.db"
+  CA_SRC="$SERVICE_DATA/tls"
+fi
 OUTPUT="${1:-atlas-failover-$(date +%Y%m%d-%H%M%S).7z}"
 
 if ! command -v 7z &>/dev/null; then
@@ -71,8 +80,8 @@ if [[ ! -f "$DB_PATH" ]]; then
   echo "Missing $DB_PATH — nothing to back up." >&2
   exit 1
 fi
-if [[ ! -f "$TLS_DIR/ca.key" ]]; then
-  echo "Missing $TLS_DIR/ca.key — run ./scripts/generate-tls-cert.sh first." >&2
+if [[ ! -f "$CA_SRC/ca.key" ]]; then
+  echo "Missing $CA_SRC/ca.key — run ./scripts/generate-tls-cert.sh first." >&2
   exit 1
 fi
 
@@ -90,6 +99,11 @@ fi
 
 echo "Copying data/tls/ (CA + all issued certificates)..."
 cp -a "$TLS_DIR" "$TMPDIR/tls"
+if [[ "$CA_SRC" != "$TLS_DIR" ]]; then
+  for f in ca.key ca.crt ca.crl ca.srl ca-db; do
+    if [[ -e "$CA_SRC/$f" ]]; then rm -rf "$TMPDIR/tls/$f"; cp -a "$CA_SRC/$f" "$TMPDIR/tls/$f"; fi
+  done
+fi
 
 cat > "$TMPDIR/manifest.txt" <<EOF
 Atlas failover bundle

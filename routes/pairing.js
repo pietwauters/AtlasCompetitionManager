@@ -1,9 +1,16 @@
 'use strict';
 const express = require('express');
 const QRCode  = require('qrcode');
-const { Pairing, Provisioning } = require('../authenticator');
+const { api: Authenticator } = require('../lib/authenticatorLink');
 
 const router = express.Router();
+
+// The authenticator may be another process: when it is down, say so (503) instead of
+// Express's own HTML error page.
+const wrap = (fn) => async (req, res) => {
+  try { await fn(req, res); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+};
 
 // Operator-facing — mounted with auth.require('director') in server.js.
 
@@ -21,9 +28,9 @@ function escoresheetPairingUrl(cred) {
     `#u=${encodeURIComponent(cred.username)}&p=${encodeURIComponent(cred.password)}`;
 }
 
-router.post('/assign', (req, res) => {
+router.post('/assign', wrap(async (req, res) => {
   const { deviceLabel } = req.body || {};
-  const cred = Pairing.assignCredential(deviceLabel);
+  const cred = await Authenticator.assignCredential(deviceLabel);
   if (!cred) {
     return res.status(409).json({
       error: 'No unassigned credentials left in the pool. Run ' +
@@ -36,47 +43,47 @@ router.post('/assign', (req, res) => {
   // it behind the separate, explicit "show e-scoresheet QR/link" action, not
   // automatically, so a future non-scoresheet Tier B device isn't steered toward it.
   res.json({ ...cred, escoresheetPairingUrl: escoresheetPairingUrl(cred) });
-});
+}));
 
-router.get('/devices', (req, res) => {
-  res.json(Pairing.listCredentials());
-});
+router.get('/devices', wrap(async (req, res) => {
+  res.json(await Authenticator.listCredentials());
+}));
 
-router.get('/devices/:id/reveal', (req, res) => {
-  const cred = Pairing.revealCredential(req.params.id);
+router.get('/devices/:id/reveal', wrap(async (req, res) => {
+  const cred = await Authenticator.revealCredential(req.params.id);
   if (!cred) return res.status(404).json({ error: 'Not found, unassigned, or revoked' });
   res.json({ ...cred, escoresheetPairingUrl: escoresheetPairingUrl(cred) });
-});
+}));
 
 // Separate, e-scoresheet-specific action — only relevant if the device being
 // paired is actually the e-scoresheet PWA. Does not create or change anything;
 // just re-derives the QR for an already-assigned credential.
-router.get('/devices/:id/escoresheet-qr', (req, res) => {
-  const cred = Pairing.revealCredential(req.params.id);
+router.get('/devices/:id/escoresheet-qr', wrap(async (req, res) => {
+  const cred = await Authenticator.revealCredential(req.params.id);
   if (!cred) return res.status(404).json({ error: 'Not found, unassigned, or revoked' });
   QRCode.toBuffer(escoresheetPairingUrl(cred), { width: 220, margin: 2 }, (err, buf) => {
     if (err) return res.status(500).json({ error: 'QR generation failed' });
     res.set('Content-Type', 'image/png');
     res.send(buf);
   });
-});
+}));
 
-router.post('/devices/:id/revoke', (req, res) => {
-  const device = Pairing.revokeCredential(req.params.id);
+router.post('/devices/:id/revoke', wrap(async (req, res) => {
+  const device = await Authenticator.revokeCredential(req.params.id);
   if (!device) return res.status(404).json({ error: 'Device not found' });
   res.json(device);
-});
+}));
 
-router.get('/pool-stats', (req, res) => {
-  res.json(Pairing.poolStats());
-});
+router.get('/pool-stats', wrap(async (req, res) => {
+  res.json(await Authenticator.poolStats());
+}));
 
 // Clears revoked rows from the operator-facing list only — a revoked credential
 // was already excluded from the broker regeneration, so this has no effect on
 // broker state either way.
-router.post('/devices/purge-revoked', (req, res) => {
-  res.json(Pairing.purgeRevokedCredentials());
-});
+router.post('/devices/purge-revoked', wrap(async (req, res) => {
+  res.json(await Authenticator.purgeRevokedCredentials());
+}));
 
 // ── Tier A (certificate-based) provisioning, docs/level2.md §30.5 ──────────────────
 // Unlike Tier B's assign-a-pooled-credential flow, this issues a short-lived ticket
@@ -84,38 +91,34 @@ router.post('/devices/purge-revoked', (req, res) => {
 // real scoring-device firmware exposes a small web form for this, since it has no
 // camera to scan a QR with) — the device itself performs the CSR/MQTT exchange.
 
-router.post('/tier-a/tickets', (req, res) => {
+router.post('/tier-a/tickets', wrap(async (req, res) => {
   const { role, deviceLabel } = req.body || {};
   try {
-    const ticket = Provisioning.createTicket(role, deviceLabel, req.session.user.username);
+    const ticket = await Authenticator.createTicket(role, deviceLabel, req.session.user.username);
     res.json(ticket);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(err.status || 400).json({ error: err.message });
   }
-});
+}));
 
-router.get('/tier-a/tickets', (req, res) => {
-  res.json(Provisioning.listTickets());
-});
+router.get('/tier-a/tickets', wrap(async (req, res) => {
+  res.json(await Authenticator.listTickets());
+}));
 
-router.get('/tier-a/certificates', (req, res) => {
-  res.json(Provisioning.listCertificates());
-});
+router.get('/tier-a/certificates', wrap(async (req, res) => {
+  res.json(await Authenticator.listCertificates());
+}));
 
-router.post('/tier-a/certificates/:id/revoke', async (req, res) => {
-  try {
-    const cert = await Provisioning.revokeCertificate(req.params.id);
-    if (!cert) return res.status(404).json({ error: 'Certificate not found' });
-    res.json(cert);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+router.post('/tier-a/certificates/:id/revoke', wrap(async (req, res) => {
+  const cert = await Authenticator.revokeCertificate(req.params.id);
+  if (!cert) return res.status(404).json({ error: 'Certificate not found' });
+  res.json(cert);
+}));
 
 // Clears revoked rows from the operator-facing list only — does not affect the
 // CRL or broker-side revocation, which stays permanent regardless.
-router.post('/tier-a/certificates/purge-revoked', (req, res) => {
-  res.json(Provisioning.purgeRevokedCertificates());
-});
+router.post('/tier-a/certificates/purge-revoked', wrap(async (req, res) => {
+  res.json(await Authenticator.purgeRevokedCertificates());
+}));
 
 module.exports = router;

@@ -6,14 +6,18 @@
 // in sync. For adding more credentials to an already-seeded pool, use
 // scripts/top-up-credential-pool.js instead (that one is not idempotent by design).
 require('../db/migrator').migrate();
-const { Pairing } = require('../authenticator');
+const { api: Authenticator } = require('../lib/authenticatorLink');
 
-const stats = Pairing.poolStats();
-if (stats.total > 0) {
-  console.log('Credential pool already provisioned, skipping.');
-  process.exit(0);
+async function main() {
+  const stats = await Authenticator.poolStats();
+  if (stats.total > 0) {
+    console.log('Credential pool already provisioned, skipping.');
+    process.exit(0);
+  }
+
+  const created = await Authenticator.createPoolBatch(10);
+  console.log(`Created ${created.length} scoresheet MQTT credential(s) in the authenticator's database.`);
+  console.log('Run scripts/sync-mosquitto-scoresheet-acl.sh to push them to Mosquitto.');
 }
 
-const created = Pairing.createPoolBatch(10);
-console.log(`Created ${created.length} scoresheet MQTT credential(s) in the authenticator's database.`);
-console.log('Run scripts/sync-mosquitto-scoresheet-acl.sh to push them to Mosquitto.');
+main().catch((e) => { console.error(e.message); process.exit(1); });

@@ -26,24 +26,34 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TLS_DIR="$DIR/data/tls"
+# Overridden by scripts/authenticator-ctl.sh server-cert, where the CA is elsewhere.
+TLS_DIR="${TLS_DIR:-$DIR/data/tls}"
+CA_DIR="${CA_DIR:-$TLS_DIR}"
 mkdir -p "$TLS_DIR"
+
+# With the authenticator as a service the CA key is not in data/tls any more. Without this
+# check a fresh, different CA would be made here and every paired device would lose trust.
+if [[ -x /usr/local/sbin/openpiste-authenticator && "$CA_DIR" == "$DIR/data/tls" ]]; then
+  echo "The authenticator service holds the CA. For a new server certificate run:" >&2
+  echo "  sudo openpiste-authenticator server-cert" >&2
+  exit 1
+fi
 
 DAYS_CA=825
 DAYS_LEAF=825
 
-if [[ "${1:-}" != "--rotate-ca" && -f "$TLS_DIR/ca.key" && -f "$TLS_DIR/ca.crt" ]]; then
-  echo "Reusing existing CA at $TLS_DIR/ca.{key,crt} (use --rotate-ca to start fresh)"
+if [[ "${1:-}" != "--rotate-ca" && -f "$CA_DIR/ca.key" && -f "$CA_DIR/ca.crt" ]]; then
+  echo "Reusing existing CA at $CA_DIR/ca.{key,crt} (use --rotate-ca to start fresh)"
 else
   echo "Generating a fresh local CA..."
   openssl req -x509 -new -nodes \
     -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-    -keyout "$TLS_DIR/ca.key" -out "$TLS_DIR/ca.crt" \
+    -keyout "$CA_DIR/ca.key" -out "$CA_DIR/ca.crt" \
     -days "$DAYS_CA" \
     -subj "/O=OpenPiste/CN=Atlas Local CA" \
     -addext "basicConstraints=critical,CA:true" \
     -addext "keyUsage=critical,keyCertSign,cRLSign"
-  chmod 600 "$TLS_DIR/ca.key"
+  chmod 600 "$CA_DIR/ca.key"
 fi
 
 echo "Issuing server certificate for openpiste.local..."
@@ -61,7 +71,7 @@ EOF
 
 openssl x509 -req \
   -in "$TLS_DIR/server.csr" \
-  -CA "$TLS_DIR/ca.crt" -CAkey "$TLS_DIR/ca.key" -CAcreateserial \
+  -CA "$CA_DIR/ca.crt" -CAkey "$CA_DIR/ca.key" -CAcreateserial \
   -out "$TLS_DIR/server.crt" -days "$DAYS_LEAF" \
   -extfile "$TLS_DIR/server.ext"
 
@@ -73,7 +83,7 @@ echo "Done. Files in $TLS_DIR:"
 ls "$TLS_DIR"
 echo ""
 echo "Restart the server to pick it up: node server.js"
-echo "To trust this CA on a device (removes the browser warning), install: $TLS_DIR/ca.crt"
+echo "To trust this CA on a device (removes the browser warning), install: $CA_DIR/ca.crt"
 echo "(new device onboarding page: http://openpiste.local:\${PORT:-3001}/install-cert.html)"
 echo ""
 echo "If you just rotated the CA (--rotate-ca), also re-run"

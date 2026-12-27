@@ -1,7 +1,7 @@
 'use strict';
 const express                = require('express');
 const OPP2                   = require('../lib/opp2Client');
-const { Provisioning }       = require('../authenticator');
+const { api: Authenticator } = require('../lib/authenticatorLink');
 const Settings               = require('../services/settings');
 const Pipeline               = require('../services/pipeline');
 const CardReason             = require('../services/cardReasons');
@@ -34,8 +34,10 @@ router.put('/settings', adminOnly, (req, res) => {
 
 // ── Connection control ───────────────────────────────────────────────────────
 
-router.get('/status', (req, res) => {
-  res.json({ ...OPP2.status(), crl: Provisioning.getCrlDeploymentStatus() });
+router.get('/status', async (req, res) => {
+  // The piste status must not depend on the authenticator being up.
+  const crl = await Authenticator.crlStatus().catch(() => null);
+  res.json({ ...OPP2.status(), crl });
 });
 
 router.get('/piste-events', (req, res) => {
@@ -47,10 +49,10 @@ router.get('/piste-events', (req, res) => {
 // and why it needs a scoped sudoers grant to work outside a manual terminal.
 router.post('/crl/refresh', adminOnly, async (req, res) => {
   try {
-    const result = await Provisioning.pushCrlToBroker();
+    const result = await Authenticator.pushCrl();
     res.json({ ok: true, ...result });
   } catch (e) {
-    res.status(500).json({ error: (e.stderr && e.stderr.toString().trim()) || e.message });
+    res.status(e.status === 503 ? 503 : 500).json({ error: e.message });
   }
 });
 

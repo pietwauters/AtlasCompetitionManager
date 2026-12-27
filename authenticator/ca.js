@@ -13,8 +13,8 @@ const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
 const db     = require('./db');
+const { TLS_DIR } = require('./config');
 
-const TLS_DIR = path.join(__dirname, '..', 'data', 'tls');
 const CA_CERT = path.join(TLS_DIR, 'ca.crt');
 const CA_KEY  = path.join(TLS_DIR, 'ca.key');
 const CRL_FILE = path.join(TLS_DIR, 'ca.crl');

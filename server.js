@@ -1,15 +1,8 @@
 'use strict';
 
-// Load .env file into process.env if it exists (no dependency needed)
-const fs = require('fs');
-const envPath = require('path').join(__dirname, '.env');
-if (fs.existsSync(envPath)) {
-  fs.readFileSync(envPath, 'utf8').split('\n').forEach(line => {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
-  });
-}
+require('./lib/env');
 
+const fs       = require('fs');
 const express  = require('express');
 const https    = require('https');
 const path     = require('path');
@@ -22,6 +15,8 @@ const Settings    = require('./services/settings');
 const SQLiteStore = require('./lib/sessionStore');
 const auth        = require('./middleware/auth');
 const OPP2        = require('./lib/opp2Client');
+const AuthenticatorLink = require('./lib/authenticatorLink');
+console.log(`[authenticator] mode: ${AuthenticatorLink.mode}`);
 const _brokerUrl = Settings.get('opp2_broker_url');
 if (_brokerUrl) {
   OPP2.connect(_brokerUrl)

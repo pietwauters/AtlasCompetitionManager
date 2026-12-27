@@ -42,6 +42,10 @@
 
 set -euo pipefail
 
+# The authenticator as its own service does all of this itself.
+CTL=/usr/local/sbin/openpiste-authenticator
+if [[ -x "$CTL" ]]; then exec sudo "$CTL" crl; fi
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TLS_DIR="$DIR/data/tls"
 

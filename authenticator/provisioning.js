@@ -172,7 +172,8 @@ const Provisioning = {
   // and certificate to data/tls/software-client.{key,crt} (the key never touches
   // the DB, same as the CA's own key) and records the certificate in
   // tier_a_certificates for the same revocation machinery as every other one.
-  async issueCmsCertificate() {
+  // dir: where to write them (default: the CA's folder, which is Atlas's when embedded).
+  async issueCmsCertificate(dir = TLS_DIR) {
     const keys = await CA.generateKeyPair();
     const { certPem, caCertPem, serial } = await _issue({
       role: 'software', deviceId: 'cms', publicKey: keys.publicKey,
@@ -180,8 +181,8 @@ const Provisioning = {
     await _recordAndSupersede({
       serial, deviceId: 'cms', role: 'software', deviceLabel: 'Atlas CMS (self)', certPem,
     });
-    fs.writeFileSync(path.join(TLS_DIR, 'software-client.key'), await CA.exportPrivateKeyPem(keys.privateKey), { mode: 0o600 });
-    fs.writeFileSync(path.join(TLS_DIR, 'software-client.crt'), certPem);
+    fs.writeFileSync(path.join(dir, 'software-client.key'), await CA.exportPrivateKeyPem(keys.privateKey), { mode: 0o600 });
+    fs.writeFileSync(path.join(dir, 'software-client.crt'), certPem);
     return { certPem, caCertPem, serial };
   },
 
