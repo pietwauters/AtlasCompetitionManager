@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # install-authenticator-service.sh — makes the authenticator its own service with its own
 # user, on an existing or a freshly installed Atlas (docs/authenticator-step3-design.md).
+# On a new machine it also makes the CA and all certificates: that needs only Atlas
+# (install.sh) and Mosquitto (scripts/provision-broker.sh).
 #
 #   sudo bash scripts/install-authenticator-service.sh            install or repair
 #   sudo bash scripts/install-authenticator-service.sh --revert   back to embedded
@@ -96,9 +98,13 @@ echo "==> Checking"
 fail() { echo "$1" >&2; exit 1; }
 [[ -d /run/systemd/system ]] || fail "This needs systemd."
 command -v mosquitto >/dev/null || fail "Mosquitto is not on this machine; the authenticator must run next to it."
-grep -rqs "^listener 8883" /etc/mosquitto/mosquitto.conf /etc/mosquitto/conf.d || fail "No listener 8883: run scripts/install-broker-cert.sh first."
-[[ -f "$DIR/data/tls/ca.key" || -f "$DATA/tls/ca.key" ]] || fail "No CA: run scripts/generate-tls-cert.sh first."
-[[ -f "$DIR/data/tls/software-client.crt" ]] || fail "Atlas has no broker certificate: run scripts/provision-cms-client-cert.sh first."
+NEW_CA=0
+if [[ ! -f "$DIR/data/tls/ca.key" && ! -f "$DATA/tls/ca.key" ]]; then
+  # A certificate without its key: there was a CA, and paired devices still trust it.
+  [[ ! -f "$DIR/data/tls/ca.crt" && ! -f "$DATA/tls/ca.crt" ]] \
+    || fail "The key of this machine's CA is missing. Restore it from a backup. To start with a new CA, and pair every device again, delete ca.crt in $DIR/data/tls and $DATA/tls first."
+  NEW_CA=1
+fi
 node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=12)||(a===20&&b>=19)?0:1)' \
   || fail "Node 20.19 or later is needed (this is $(node --version))."
 
@@ -115,11 +121,11 @@ trap 'echo "" >&2; echo "FAILED. Fix the cause and run this again, or go back wi
 
 stop_atlas
 systemctl stop openpiste-authenticator 2>/dev/null || true
-backup_data
+if [[ $NEW_CA == 0 ]]; then backup_data; fi
 
 install -d -o "$AUTH_USER" -g "$AUTH_USER" -m 700 "$DATA" "$DATA/tls"
-if [[ -f "$DIR/data/tls/ca.key" ]]; then
-  echo "==> Moving the CA and the database to $DATA"
+if [[ -f "$DIR/data/tls/ca.key" || ( $NEW_CA == 1 && ! -f "$DATA/authenticator.db" ) ]]; then
+  echo "==> Moving the authenticator's data to $DATA"
   # Brings the authenticator's own database up to date first, also on an installation
   # that never ran it.
   as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
@@ -130,12 +136,27 @@ if [[ -f "$DIR/data/tls/ca.key" ]]; then
   done
   if [[ -d "$DIR/data/tls/ca-db" ]]; then rm -rf "$DATA/tls/ca-db"; cp -r "$DIR/data/tls/ca-db" "$DATA/tls/ca-db"; fi
   chown -R "$AUTH_USER:$AUTH_USER" "$DATA"
-  chmod 600 "$DATA/tls/ca.key"
-  cmp "$DIR/data/tls/ca.key" "$DATA/tls/ca.key"
+  if [[ $NEW_CA == 0 ]]; then
+    chmod 600 "$DATA/tls/ca.key"
+    cmp "$DIR/data/tls/ca.key" "$DATA/tls/ca.key"
+  fi
+fi
+if [[ $NEW_CA == 1 ]]; then
+  echo "==> New CA, server certificate and TLS listeners"
+  "$CTL" create-ca
 fi
 # Proves that the new user can use both before the originals go.
 sudo -u "$AUTH_USER" env AUTHENTICATOR_DATA_DIR="$DATA" node "$APP/authenticator/cli.js" identity
 rm -rf "$DIR/data/tls/ca.key" "$DIR/data/tls/ca.crl" "$DIR/data/tls/ca.srl" "$DIR/data/tls/ca-db" "$DIR/data/authenticator"
+
+if [[ ! -f "$DIR/data/tls/server.crt" ]] || ! grep -rqs "^listener 8883" /etc/mosquitto/mosquitto.conf /etc/mosquitto/conf.d; then
+  echo "==> Server certificate and TLS listeners"
+  "$CTL" server-cert
+fi
+if [[ ! -f "$DIR/data/tls/software-client.crt" ]]; then
+  echo "==> Atlas's certificate for the broker"
+  "$CTL" issue-cms
+fi
 
 echo "==> Service and sudo grant"
 cat > "$UNIT_FILE" <<UNIT

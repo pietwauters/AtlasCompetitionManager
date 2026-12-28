@@ -126,14 +126,20 @@ if [ ! -f "$APP_DIR/.env" ]; then
 # Change if another service already uses this port.
 PORT=3001
 
-# Required in production. Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Signs the login cookies. install.sh replaces this value by a random one.
 SESSION_SECRET=change-me-before-going-to-production
 EOF
   chown "$APP_USER":"$APP_USER" "$APP_DIR/.env"
-  echo "    Created .env — set SESSION_SECRET before going to production"
+  echo "    Created .env"
 else
   echo "    .env already exists, skipping"
 fi
+# Also on an existing installation: this value is public. Everybody logs in once more.
+if grep -q '^SESSION_SECRET=change-me-before-going-to-production' "$APP_DIR/.env"; then
+  sudo -u "$APP_USER" sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" "$APP_DIR/.env"
+  echo "    New random SESSION_SECRET"
+fi
+chmod 600 "$APP_DIR/.env"
 
 # ---------------------------------------------------------------------------
 # 5b. Check the chosen port is not already in use
@@ -249,7 +255,8 @@ sudo -u "$APP_USER" node "$APP_DIR/scripts/issue-cms-certificate.js" 2>&1 | sed 
 # generically — no separate call needed for it).
 if command -v mosquitto &>/dev/null; then
   echo "==> Pushing scoresheet credentials to the local Mosquitto broker"
-  bash "$APP_DIR/scripts/sync-mosquitto-scoresheet-acl.sh"
+  bash "$APP_DIR/scripts/sync-mosquitto-scoresheet-acl.sh" \
+    || echo "  !! Not pushed, see above. Run scripts/sync-mosquitto-scoresheet-acl.sh once that is solved."
   echo ""
   echo "  Note: this pushed ACL/password entries, but does NOT itself make listener"
   echo "  8883 require or check TLS client certificates (require_certificate,"

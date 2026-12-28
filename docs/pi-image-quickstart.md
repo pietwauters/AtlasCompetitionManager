@@ -5,10 +5,9 @@ server, and the complete Tier A mTLS authentication chain — from a USB drive o
 with two manual steps (flashing, and a quick file drop for the user account — see step 2's
 note on why) and one script (everything else).
 
-This automates what `install.sh` plus the deployment-robustness scripts
-(`provision-broker.sh`, `generate-tls-cert.sh`, `install-broker-cert.sh`,
-`provision-cms-client-cert.sh`, `sync-mosquitto-scoresheet-acl.sh`,
-`sync-mosquitto-tier-a.sh`) already do by hand, sequenced to run unattended on first boot.
+On first boot it runs, in this order: `install.sh` (Atlas), `provision-broker.sh` (Mosquitto
+and the time server) and `install-authenticator-service.sh` (the CA, all certificates and the
+pairing page).
 See `docs/cross-platform-deployment-discussion.md` for the wider design context this grew
 out of — this doc is the concrete, scoped-down "just get it running" version of that
 broader (partly aspirational) discussion.
@@ -63,6 +62,8 @@ from this repo:
 ./scripts/prepare-pi-firstboot.sh <root-mountpoint> <username>
 ```
 
+(With a branch name as third argument it installs that branch, to test it before a merge.)
+
 e.g. `./scripts/prepare-pi-firstboot.sh /media/you/rootfs pi` — `<username>` must exactly
 match what you used in `userconf.txt` above. The script refuses to run unless the path
 really looks like a Raspberry Pi OS root (checks for `etc/rpi-issue`/`boot/firmware`), and
@@ -81,7 +82,7 @@ depending on network speed and which Pi model.
 Watch progress:
 ```bash
 ssh <username>@raspberrypi.local
-tail -f /var/log/atlas-firstboot.log
+sudo tail -f /var/log/atlas-firstboot.log
 ```
 
 Use `raspberrypi.local` for this first connection — step 2's file drop only sets the user
@@ -96,24 +97,26 @@ router shows it.
 
 ## 5. Done
 
-Browse to `https://openpiste.local:3001` (or `http://` on the same port before this
-device has trusted the local CA — `/install-cert.html` walks through that, same as any
-other new device per `generate-tls-cert.sh`'s own instructions).
+The end of the log shows the addresses and the password of the pairing page; Atlas's admin PIN
+is further up. Only root can read this log. To see both again:
 
-The admin PIN `install.sh` generates is in the log:
 ```bash
-sudo grep -A5 'ADMIN CREDENTIALS' /var/log/atlas-firstboot.log
+sudo grep -A5 'ADMIN CREDENTIALS\|Pairing page' /var/log/atlas-firstboot.log
 ```
-You'll be forced to change it on first login.
+
+- **Atlas:** `http://openpiste.local:3001`, or `https://openpiste.local:3443` on a device that
+  trusts the CA (`/install-cert.html` explains how). You have to change the PIN at the first login.
+- **Pairing page:** `https://openpiste.local:3444`. Change its password there.
+
+Then restart the Pi once (`sudo reboot`) and check that both pages come back. To take over from
+another machine, see `docs/admin-manual.md` §6.1.
 
 ## If something goes wrong
 
-`atlas-firstboot.sh` isn't designed to be idempotent as a whole (it only ever runs once,
-gated by `/opt/.atlas-firstboot-done`) — but every individual step it calls is safe to
-re-run by hand. Find where the log stopped, fix whatever broke, then re-run that one script
-directly over SSH (e.g. `cd ~/AtlasCompetitionManager && sudo bash install.sh`, or
-`./scripts/provision-broker.sh --yes`, etc.) rather than trying to re-trigger the whole
-first-boot unit.
+Until it has succeeded once, the first-boot script runs again at every boot, and every step can
+be repeated. So look at where the log stopped, solve that (often: no internet), and restart the
+Pi. Running a single step by hand works too, e.g.
+`cd ~/AtlasCompetitionManager && sudo bash scripts/install-authenticator-service.sh`.
 
 ### The Pi never shows up / user doesn't exist after boot
 
