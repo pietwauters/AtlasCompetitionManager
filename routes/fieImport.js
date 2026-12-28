@@ -12,7 +12,7 @@ const router = express.Router();
 // Accepts a FIE XML string and imports it into Atlas.
 // Currently supports BaseCompetitionIndividuelle (fencers file).
 // Returns { tournament_id, competition_id, created, updated, skipped, warnings }.
-router.post('/import', (req, res) => {
+router.post('/import', express.json({ limit: '10mb' }), (req, res) => {
   const xml          = req.body?.xml;
   const tournamentId = req.body?.tournament_id ? Number(req.body.tournament_id) : null;
 
