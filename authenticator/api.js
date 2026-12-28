@@ -11,6 +11,7 @@ const Slots = require('./slots');
 const CrlRenewal = require('./crlRenewal');
 const Standby = require('./standby');
 const CA = require('./ca');
+const Config = require('./config');
 
 function checkActive() {
   if (Standby.reason()) throw new Error(`Not possible now: ${Standby.reason()}`);
@@ -45,6 +46,14 @@ const api = {
   async assignCredential(deviceLabel) { return Pairing.assignCredential(deviceLabel); },
   async listCredentials() { return Pairing.listCredentials(); },
   async revealCredential(id) { return Pairing.revealCredential(id); },
+  // The e-scoresheet's address with its credential, as text and as a QR code (a data: URL).
+  // In the fragment, which browsers don't send to any server.
+  async scoresheetLink(id) {
+    const cred = Pairing.revealCredential(id);
+    if (!cred || !Config.SCORESHEET_URL) return null;
+    const url = `${Config.SCORESHEET_URL}#u=${encodeURIComponent(cred.username)}&p=${encodeURIComponent(cred.password)}`;
+    return { url, qr: await require('qrcode').toDataURL(url, { width: 220, margin: 2 }) };
+  },
   async revokeCredential(id) { return Pairing.revokeCredential(id) || null; },
   async purgeRevokedCredentials() { return Pairing.purgeRevokedCredentials(); },
   async createPoolBatch(count) {

@@ -143,9 +143,18 @@ function publicKeyDer(publicKey) {
   return Buffer.from(publicKey.rawData);
 }
 
+const CLIENT_AUTH = '1.3.6.1.5.5.7.3.2';
+const SERVER_AUTH = '1.3.6.1.5.5.7.3.1';
+
 // Issues a client certificate, the component profile of deployment.md §12:
 // O=OpenPiste, CN=<cn>, clientAuth, not a CA, ECDSA P-256 with SHA-256.
-async function issueClientCertificate({ cn, publicKey, days }) {
+const issueClientCertificate = ({ cn, publicKey, days }) => issue({ cn, publicKey, days, usage: CLIENT_AUTH });
+
+// A server certificate, for the authenticator's own web page. names: DNS names.
+const issueServerCertificate = ({ names, publicKey, days }) =>
+  issue({ cn: names[0], publicKey, days, usage: SERVER_AUTH, names });
+
+async function issue({ cn, publicKey, days, usage, names }) {
   const X = lib();
   const ca = await loadCa();
   const serial = takeSerial();
@@ -161,7 +170,8 @@ async function issueClientCertificate({ cn, publicKey, days }) {
     extensions: [
       new X.BasicConstraintsExtension(false),
       new X.KeyUsagesExtension(X.KeyUsageFlags.digitalSignature, true),
-      new X.ExtendedKeyUsageExtension(['1.3.6.1.5.5.7.3.2']),
+      new X.ExtendedKeyUsageExtension([usage]),
+      ...(names ? [new X.SubjectAlternativeNameExtension(names.map((value) => ({ type: 'dns', value })))] : []),
       await X.SubjectKeyIdentifierExtension.create(publicKey),
       await X.AuthorityKeyIdentifierExtension.create(ca.cert.publicKey),
     ],
@@ -226,6 +236,6 @@ function crlNumberExtension(n) {
 
 module.exports = {
   TLS_DIR, CA_CERT, CRL_FILE,
-  verifyCsr, publicKeyDer, issueClientCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
+  verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
   recordRevocation, writeCrl, fingerprint,
 };

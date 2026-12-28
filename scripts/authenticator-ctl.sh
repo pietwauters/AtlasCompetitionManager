@@ -11,6 +11,8 @@
 #                                             still connected); pistes stay connected
 #   sudo openpiste-authenticator update       install the authenticator code from Atlas's
 #                                             folder (after git pull) and restart it
+#   sudo openpiste-authenticator password     set the password of its web page,
+#                                             https://openpiste.local:3444
 #   sudo openpiste-authenticator issue-cms    new broker certificate for Atlas
 #   sudo openpiste-authenticator server-cert  new server certificate, same CA; restarts
 #                                             the broker
@@ -93,6 +95,12 @@ case "${1:-}" in
     as_auth add-slots "${2:-}" "${3:-}"
     push_acl
     ;;
+  password)
+    read -rsp "New password (at least 10 characters): " NEW; echo
+    read -rsp "Once more: " AGAIN; echo
+    if [[ "$NEW" != "$AGAIN" ]]; then echo "Not the same. Nothing changed." >&2; exit 1; fi
+    printf '%s' "$NEW" | as_auth set-password
+    ;;
   issue-cms)
     make_out
     as_auth issue-cms "$OUT"
@@ -113,7 +121,7 @@ case "${1:-}" in
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

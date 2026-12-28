@@ -15,6 +15,7 @@ const CA    = require('./ca');
 const Admin = require('./admin');
 const Identity = require('./identity');
 const Presence = require('./presence');
+const WebServer = require('./webServer');
 const CrlRenewal = require('./crlRenewal');
 const { REQUEST_TOPIC, handleProvisionRequest } = require('./mqttProvisioning');
 
@@ -41,10 +42,20 @@ async function main() {
     onMessage: (topic, message) => { if (topic === REQUEST_TOPIC) handleProvisionRequest(message, publishResponse); },
   });
 
+  // Not essential: devices can be provisioned from the CMS without it.
+  let web = null;
+  try {
+    web = await WebServer.listen(Config.WEB_PORT);
+    console.log(`[authenticator] web page on port ${Config.WEB_PORT} (HTTPS)`);
+  } catch (e) {
+    console.error('[authenticator] no web page:', e.message);
+  }
+
   setTimeout(() => CrlRenewal.start(), CRL_DELAY_MS);
 
   const stop = () => {
     socket.close();
+    web?.close();
     Presence.stop().then(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };

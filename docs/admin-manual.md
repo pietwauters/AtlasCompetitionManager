@@ -253,6 +253,22 @@ showing clutter): the "Clear revoked" button in either Tier A's or Tier B's list
 Removes them from Atlas's own display; does not touch broker state or the CRL, since a
 revoked certificate must stay untrusted regardless of whether it's still shown.
 
+### 5.1a The authenticator's own page
+
+With the authenticator as its own service, pairing and revoking also work on its own page,
+**https://openpiste.local:3444**, for certificates as well as user names and passwords. It
+works without Atlas, and has its own password, the same for everybody who pairs devices. Set
+or replace it on the broker machine:
+
+```bash
+sudo openpiste-authenticator password
+```
+
+A browser stays logged in for 12 hours. A new password logs everybody out. After 10 wrong
+passwords in 10 minutes, only one try a minute is accepted; who is logged in notices nothing.
+A browser warns about the certificate until the CA is installed on that device: see
+`/install-cert.html` in Atlas.
+
 ### 5.2 Tier B — e-scoresheet pairing
 
 **Day-to-day pairing a device:** no script — `/pairing.html`'s "Username & password"

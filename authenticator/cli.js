@@ -34,6 +34,11 @@ const commands = {
     const { serial } = await Provisioning.issueCmsCertificate(dir);
     console.log(`Issued the CMS certificate (software-cms), serial ${serial}.`);
   },
+  // The password of the web page, read from standard input
+  async 'set-password'() {
+    await require('./password').set(require('fs').readFileSync(0, 'utf8').replace(/\r?\n$/, ''));
+    console.log('Password set. Everybody who was logged in has to log in again.');
+  },
   // The service's own certificate, before its first start
   async identity() { await require('./identity').ensure(); },
 };

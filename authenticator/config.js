@@ -20,5 +20,10 @@ module.exports = {
   // A Unix socket path, or a named pipe on Windows.
   SOCKET: process.env.AUTHENTICATOR_SOCKET || '/run/openpiste-authenticator/admin.sock',
   BROKER_URL: process.env.AUTHENTICATOR_BROKER_URL || 'mqtts://localhost:8883',
+  // The authenticator's own page (webServer.js), only as a service.
+  WEB_PORT: Number(process.env.AUTHENTICATOR_WEB_PORT) || 3444,
+  // Where the e-scoresheet app is, for the QR code that opens it with its credential.
+  // Default: Atlas on the same machine. Empty: no QR code.
+  SCORESHEET_URL: process.env.AUTHENTICATOR_SCORESHEET_URL ?? 'https://openpiste.local:3443/escoresheet/',
   IS_SERVICE: !!dataDir,
 };
