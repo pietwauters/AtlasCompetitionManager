@@ -1,6 +1,6 @@
 # Authenticator step 6b: slots, `connection` message, fingerprint (design draft)
 
-*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28. The alert on a used code (4) passed it too, the same day. The `connection` message (2) is built, not yet tested on the Pi; the fingerprint (3) is not built. Part of `docs/authenticator-split-plan.md`, step 6.
+*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28. The alert on a used code (4) passed it too, the same day. The `connection` message (2) passed it as well; the fingerprint (3) is not built. Part of `docs/authenticator-split-plan.md`, step 6.
 Spec references mean https://github.com/OpenPiste/protocols, `docs/deployment.md`.*
 
 ## Goal
