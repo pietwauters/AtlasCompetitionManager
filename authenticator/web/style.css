@@ -47,7 +47,7 @@ code, .mono { font-family: ui-monospace, monospace; word-break: break-all; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--border); }
 .modal { position: fixed; inset: 0; background: rgb(0 0 0 / .5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
-.modal > div { background: var(--surface); border-radius: 8px; padding: 1.25rem; max-width: 480px; width: 100%; max-height: 90vh; overflow: auto; }
+.modal > div, .modal > form > div { background: var(--surface); border-radius: 8px; padding: 1.25rem; max-width: 480px; width: 100%; max-height: 90vh; overflow: auto; }
 .buttons { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1rem; }
 @media (max-width: 760px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
