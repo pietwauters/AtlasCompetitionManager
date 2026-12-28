@@ -16,6 +16,8 @@ const TICKET_TTL_MINUTES = 5;
 // Wrong codes accepted while any code is armed, before all of them are cancelled
 // (deployment.md §8, recommended: at most 10).
 const MAX_FAILED_CODES = 10;
+// How long a used code is still recognised, to alert the operator when it comes in again.
+const REUSE_WINDOW = '-1 hour';
 const CERT_DAYS = 400; // deployment-scale per docs/level2.md §30.5, not the CA's own multi-year life
 
 // The CRL's own nextUpdate window. A relying party (Mosquitto/OpenSSL) refuses to
@@ -70,8 +72,31 @@ const stmtDisarmAll = db.prepare(`
 `);
 // Conditional, so that of two requests with the same code only one redeems it.
 const stmtRedeemTicket = db.prepare(`
-  UPDATE tier_a_tickets SET redeemed_at = datetime('now')
-  WHERE id = ? AND redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
+  UPDATE tier_a_tickets SET redeemed_at = datetime('now'), key_hash = @keyHash
+  WHERE id = @id AND redeemed_at IS NULL AND disarmed_at IS NULL AND expires_at > datetime('now')
+`);
+const stmtSetTicketCert = db.prepare('UPDATE tier_a_tickets SET certificate_id = ? WHERE id = ?');
+const stmtFindUsedByCode = db.prepare(`
+  SELECT * FROM tier_a_tickets
+  WHERE code = ? AND redeemed_at > datetime('now', ?) ORDER BY id DESC LIMIT 1
+`);
+// Opens a closed alert again: this is another request.
+const stmtMarkReused = db.prepare(`
+  UPDATE tier_a_tickets SET reused_at = datetime('now'), reused_by = ?, reuse_closed_at = NULL WHERE id = ?
+`);
+const stmtListReused = db.prepare(`
+  SELECT t.id, t.device_label, t.role, t.redeemed_at, t.reused_at, t.reused_by,
+         c.id AS certificate_id, c.device_id
+  FROM tier_a_tickets t JOIN tier_a_certificates c ON c.id = t.certificate_id
+  WHERE t.reused_at IS NOT NULL AND t.reuse_closed_at IS NULL ORDER BY t.reused_at DESC
+`);
+const stmtCloseReused = db.prepare(`
+  UPDATE tier_a_tickets SET reuse_closed_at = datetime('now')
+  WHERE id = ? AND reused_at IS NOT NULL AND reuse_closed_at IS NULL
+`);
+const stmtCloseReusedByCert = db.prepare(`
+  UPDATE tier_a_tickets SET reuse_closed_at = datetime('now')
+  WHERE certificate_id = ? AND reused_at IS NOT NULL AND reuse_closed_at IS NULL
 `);
 const stmtListTickets = db.prepare(`
   SELECT id, code, role, device_label, created_at, expires_at, redeemed_at, disarmed_at
@@ -121,28 +146,45 @@ function countFailedCode() {
   console.warn(`[authenticator] ${MAX_FAILED_CODES} wrong ticket codes: cancelled ${changes} open code(s)`);
 }
 
+const hashKey = async (publicKey) => crypto.createHash('sha256').update(await CA.publicKeyDer(publicKey)).digest('hex');
+
+// For a code that is not valid (any more). A component makes a new key for every request
+// (deployment.md §8), so the same key is the same request, delivered twice by MQTT: true.
+// Another key, or no valid request at all: someone else knew the code.
+async function isRepeatedRequest({ code, deviceId, csrPem }) {
+  const used = stmtFindUsedByCode.get(code, REUSE_WINDOW);
+  if (!used) return false;
+  const keyHash = await CA.verifyCsr(csrPem).then(hashKey).catch(() => null);
+  if (keyHash && keyHash === used.key_hash) return true;
+  stmtMarkReused.run(deviceId, used.id);
+  console.warn(`[authenticator] the code of ticket ${used.id} was used a second time, by ${deviceId}; see the pairing page`);
+  return false;
+}
+
 // Uses up the ticket and picks the name for the certificate in one transaction, so two
 // requests can't get the same slot. The name is the authenticator's own choice and maps
 // directly to a Mosquitto `user <CN>` ACL stanza: the CSR's subject is discarded.
 // Without a slot nothing changes, and the ticket stays valid.
-const redeemAndClaim = db.transaction(({ ticket, role, deviceId }) => {
+const redeemAndClaim = db.transaction(({ ticket, role, deviceId, keyHash }) => {
   let slot = Slots.claim(role, deviceId);
   if (!slot) {
     // Paired before there were slots: its old name still has its rule at the broker.
     if (!stmtFindLegacyCert.get(role, deviceId)) return { noSlot: true };
     slot = { name: `${role}-${deviceId}`, isNew: false, isLegacy: true };
   }
-  if (stmtRedeemTicket.run(ticket.id).changes !== 1) {
+  if (stmtRedeemTicket.run({ id: ticket.id, keyHash }).changes !== 1) {
     if (slot.isNew) Slots.release(slot.name);
     return null; // redeemed meanwhile
   }
   return slot;
 });
 
-const recordCertificate = db.transaction((row, slot) => {
+const recordCertificate = db.transaction((row, slot, ticketId) => {
   // Again: the slot may have been revoked while the certificate was being signed.
   if (slot && !slot.isLegacy) Slots.hold(slot.name, row.deviceId);
-  return stmtInsertCert.run({ ...row, cn: slot && !slot.isLegacy ? slot.name : null }).lastInsertRowid;
+  const id = stmtInsertCert.run({ ...row, cn: slot && !slot.isLegacy ? slot.name : null }).lastInsertRowid;
+  if (ticketId) stmtSetTicketCert.run(id, ticketId);
+  return id;
 });
 
 const markRevoked = db.transaction((row) => {
@@ -158,8 +200,8 @@ const markRevoked = db.transaction((row) => {
 // now provably unused and should stop being trusted, not linger as a separate
 // "active" row indefinitely. Re-provisioning/re-issuance is meant to supersede, not
 // accumulate.
-async function _recordAndSupersede(row, slot) {
-  const newId = recordCertificate(row, slot);
+async function _recordAndSupersede(row, slot, ticketId) {
+  const newId = recordCertificate(row, slot, ticketId);
   for (const old of stmtFindActiveCertsForDevice.all(row.deviceId, row.role, newId)) {
     await Provisioning.revokeCertificate(old.id);
   }
@@ -191,20 +233,22 @@ const Provisioning = {
   // Device side, via authenticator/mqttProvisioning.js — verifies the ticket and the
   // CSR, signs it with the authenticator's CA, and records the issuance. Resolves to
   // { certPem, caCertPem, serial, name }, null if the ticket is invalid, expired or
-  // already redeemed, or { noSlot: true }. Rejects if the CSR is malformed or its signature is invalid.
+  // already redeemed, { noSlot: true }, or { repeated: true } for the same request once more. Rejects if the CSR is malformed or its signature is invalid.
   async signCertificate({ code, role, deviceId, deviceLabel, csrPem }) {
     if (!ROLES.includes(role)) return null;
     if (!DEVICE_ID_RE.test(deviceId || '')) return null;
     const ticket = stmtFindLiveByCode.get(code);
     if (!ticket || ticket.role !== role) {
+      if (!ticket && await isRepeatedRequest({ code, deviceId, csrPem })) return { repeated: true };
       countFailedCode();
       return null;
     }
 
     // A malformed or tampered CSR is refused before the ticket is used up.
     const publicKey = await CA.verifyCsr(csrPem);
-    const slot = redeemAndClaim.immediate({ ticket, role, deviceId });
-    if (!slot || slot.noSlot) return slot;
+    const slot = redeemAndClaim.immediate({ ticket, role, deviceId, keyHash: await hashKey(publicKey) });
+    if (!slot) return await isRepeatedRequest({ code, deviceId, csrPem }) ? { repeated: true } : null;
+    if (slot.noSlot) return slot;
 
     let issued;
     try {
@@ -219,7 +263,7 @@ const Provisioning = {
     // whatever the operator typed when issuing the ticket, since that's already
     // the meaningful name for this device and shouldn't need re-entering.
     const label = deviceLabel || ticket.device_label || null;
-    await _recordAndSupersede({ serial, deviceId, role, deviceLabel: label, certPem }, slot);
+    await _recordAndSupersede({ serial, deviceId, role, deviceLabel: label, certPem }, slot, ticket.id);
 
     return { certPem, caCertPem, serial, name: slot.name };
   },
@@ -248,6 +292,19 @@ const Provisioning = {
     fs.writeFileSync(path.join(dir, 'software-client.key'), await CA.exportPrivateKeyPem(keys.privateKey), { mode: 0o600 });
     fs.writeFileSync(path.join(dir, 'software-client.crt'), certPem);
     return { certPem, caCertPem, serial };
+  },
+
+  // Codes that came in again after they were used, until the operator revokes the
+  // certificate or closes the alert. Also when the certificate was replaced meanwhile: the
+  // broker may not know that yet, and revoking tells it.
+  listReusedCodes() {
+    return stmtListReused.all();
+  },
+  closeReusedCode(ticketId) {
+    return { closed: stmtCloseReused.run(ticketId).changes };
+  },
+  closeReusedCodeOf(certificateId) {
+    stmtCloseReusedByCert.run(certificateId);
   },
 
   listCertificates() {

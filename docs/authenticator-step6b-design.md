@@ -1,6 +1,6 @@
 # Authenticator step 6b: slots, `connection` message, fingerprint (design draft)
 
-*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28; the rest is not built. Part of `docs/authenticator-split-plan.md`, step 6.
+*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28. The alert on a used code (4) passed it too, the same day; the rest is not built. Part of `docs/authenticator-split-plan.md`, step 6.
 Spec references mean https://github.com/OpenPiste/protocols, `docs/deployment.md`.*
 
 ## Goal
@@ -109,8 +109,10 @@ retained message:
   an hour **with another key**, the pairing page shows: "The code for 'Strip 7' was used a
   second time, by device esp32-…. If you don't recognise the first one, revoke it", with the
   revoke button next to it.
-- The same key means the same request delivered twice, which MQTT may do. No alert, and it no
-  longer counts as a wrong code either.
+- The same key means the same request delivered twice, which MQTT may do. No alert, it no
+  longer counts as a wrong code, and it gets no second answer: a refusal could overtake the
+  certificate, which takes a moment to sign.
+- The alert stays until the operator revokes the certificate or says the right device was paired.
 
 ## 5. The pairing page
 
@@ -122,7 +124,7 @@ retained message:
 ## 6. Data
 
 Migration 003 in the authenticator's database: on tickets, the certificate issued and the
-time and device of a second use; a table of slots (role, number, device, state: free, used
+time and device of a second use (this became migration 004); a table of slots (role, number, device, state: free, used
 or resting); in `authenticator_meta`, the last `connection` message. **Nothing changes for devices that are already paired.**
 
 ## 7. Order and tests

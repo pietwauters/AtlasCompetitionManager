@@ -134,6 +134,10 @@ async function verifyCsr(csrPem) {
   return csr.publicKey;
 }
 
+function publicKeyDer(publicKey) {
+  return Buffer.from(publicKey.rawData);
+}
+
 // Issues a client certificate, the component profile of deployment.md §12:
 // O=OpenPiste, CN=<cn>, clientAuth, not a CA, ECDSA P-256 with SHA-256.
 async function issueClientCertificate({ cn, publicKey, days }) {
@@ -217,6 +221,6 @@ function crlNumberExtension(n) {
 
 module.exports = {
   TLS_DIR, CA_CERT, CRL_FILE,
-  verifyCsr, issueClientCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
+  verifyCsr, publicKeyDer, issueClientCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
   recordRevocation, writeCrl,
 };
