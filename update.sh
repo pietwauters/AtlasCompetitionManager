@@ -61,22 +61,17 @@ run_as_app_user git pull
 # ---------------------------------------------------------------------------
 # 1b. System packages (sudo only) — mirrors install.sh's package list so a box
 #     that's only ever run update.sh doesn't fall behind on new dependencies
-#     (e.g. avahi-daemon for mDNS).
+#     (e.g. avahi-daemon for mDNS). Never Debian's own nodejs/npm: they clash with
+#     the ones from NodeSource that install.sh installs.
 # ---------------------------------------------------------------------------
 if $IS_ROOT; then
   echo "==> Updating system packages"
   apt-get update -y
   apt-get install -y \
     git \
-    nodejs \
-    npm \
-    sqlite3 \
-    build-essential \
-    python3 \
     avahi-daemon \
     openssl \
-    curl \
-    lsof
+    curl
 fi
 
 # ---------------------------------------------------------------------------
@@ -172,7 +167,7 @@ echo ""
 echo "========================================================"
 echo " AtlasCompetitionManager updated"
 echo " Version : $COMMIT"
-echo " Access  : http://$(hostname -I | awk '{print $1}'):3000"
+echo " Access  : http://$(hostname -I | awk '{print $1}'):3001"
 echo " Status  : pm2 status"
 echo " Logs    : pm2 logs atlas"
 if ! $IS_ROOT; then

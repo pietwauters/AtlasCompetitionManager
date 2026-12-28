@@ -574,18 +574,14 @@ via the browser, using the same sudo-script pattern as the CRL/hostname scripts)
 ### Pi-image first-boot automation — complete, 2026-09-02/03; verified end-to-end on real Pi 4 hardware
 `docs/pi-image-quickstart.md` is the authoritative runbook — read it first. Turns the
 discussion above's "pre-built Pi image" idea into real, working tooling: flash
-Raspberry Pi OS Lite via `rpi-imager`, drop `userconf.txt`/`ssh` onto the boot partition
-by hand (rpi-imager's own OS Customisation dialog is confirmed broken on the current
-default OS release — [raspberrypi/rpi-imager#1444](https://github.com/raspberrypi/rpi-imager/issues/1444)
-— so this file-drop is the documented **primary** path, not a fallback), then
-`scripts/prepare-pi-firstboot.sh` writes and enables `scripts/atlas-firstboot.sh` (a
-systemd oneshot unit) onto the not-yet-booted drive. On first real boot, that script
-unattended-provisions the entire stack: `install.sh`, `provision-broker.sh --yes`
-(Mosquitto + chrony), the full Tier A mTLS chain (`generate-tls-cert.sh` →
-`install-broker-cert.sh` → `provision-cms-client-cert.sh` → ACL sync → CRL push),
-hostname (`set-hostname.sh --yes`), and a final `pm2` restart. Privilege separation is
-deliberate per step (system paths as root, `data/tls/`/DB as the target user — the same
-failure mode the admin.html CRL button already documents).
+Raspberry Pi OS Lite via `rpi-imager`, drop `userconf.txt`/`ssh` onto the boot partition by hand (rpi-imager's own
+customisation dialog is broken on the current OS release), then
+`scripts/prepare-pi-firstboot.sh <root> <user> [branch]` writes `scripts/atlas-firstboot.sh`
+and its systemd unit onto the drive. On first boot that runs `install.sh`, `set-hostname.sh`,
+`provision-broker.sh` and, since 2026-12-28, `install-authenticator-service.sh`, which makes the
+CA in the authenticator's own folder (never in Atlas's) and all certificates. It runs again at
+the next boot until it has succeeded, so **every step has to stay repeatable**. The log holds
+the admin PIN and the pairing page's password: root only.
 
 Three real bugs found and fixed via actual hardware testing (see the doc's own
 troubleshooting section for full detail): a Pi's clock can start badly wrong on a cold

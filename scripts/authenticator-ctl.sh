@@ -70,7 +70,9 @@ issue_cms() {
 server_cert() {
   if [[ -z "${1:-}" ]]; then make_out; fi
   CA_DIR="$DATA/tls" TLS_DIR="$OUT" bash "$ATLAS_DIR/scripts/generate-tls-cert.sh" >/dev/null
-  chown "$AUTH_USER" "$DATA"/tls/ca.srl 2>/dev/null || true
+  chown "$AUTH_USER:$AUTH_USER" "$DATA"/tls/ca.*
+  install -d -o "$ATLAS_USER" -g "$ATLAS_USER" "$ATLAS_DIR/data/tls"
+  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$DATA/tls/ca.crt" "$ATLAS_DIR/data/tls/ca.crt"
   install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/server.key" "$ATLAS_DIR/data/tls/server.key"
   install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/server.crt" "$ATLAS_DIR/data/tls/server.crt"
   bash "$ATLAS_DIR/scripts/install-broker-cert.sh"
@@ -154,7 +156,12 @@ case "${1:-}" in
     issue_cms
     echo "Restart Atlas to use it, then run: sudo openpiste-authenticator acl && sudo openpiste-authenticator crl"
     ;;
+  create-ca) # only for the installer, on a new machine
+    if [[ -f "$DATA/tls/ca.key" ]]; then echo "There is a CA already." >&2; exit 1; fi
+    server_cert # makes the CA too when there is none
+    ;;
   server-cert)
+    if [[ ! -f "$DATA/tls/ca.key" ]]; then echo "No CA in $DATA/tls." >&2; exit 1; fi
     server_cert
     echo "Restart Atlas to use the new certificate for HTTPS."
     ;;
@@ -184,7 +191,6 @@ case "${1:-}" in
     trap 'rm -rf "$OUT"; echo "NOT FINISHED, see above. Fix the cause and run the same command again." >&2' EXIT
     WORK="$OUT"
     echo "==> New certificates for Atlas and the broker, from the restored CA"
-    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$DATA/tls/ca.crt" "$ATLAS_DIR/data/tls/ca.crt"
     issue_cms "$WORK"
     server_cert "$WORK"
     echo "==> Access rules and revocation list"

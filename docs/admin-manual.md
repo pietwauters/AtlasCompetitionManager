@@ -50,8 +50,8 @@ sudo bash install.sh
 Installs system packages (git, avahi, openssl, curl), Node.js 20 via NodeSource,
 runs `npm ci` (build tools only if a prebuilt `better-sqlite3` binary isn't
 available for this platform), creates
-`data/`, runs DB migrations, creates `.env` (with a placeholder `SESSION_SECRET` you
-should change before going to production), installs PM2 and configures it to start
+`data/`, runs DB migrations, creates `.env` with a random `SESSION_SECRET` (and replaces the
+old public one on an existing installation, after which everybody logs in again), installs PM2 and configures it to start
 Atlas on boot, and creates the initial `admin` account — **the one-time PIN is printed
 once, at the end of this run, and never shown again.** Write it down immediately.
 
@@ -77,12 +77,15 @@ Tier A broker certificate (see §5.3), and, if Mosquitto is installed on the sam
 pushes both to the broker automatically. If your broker runs on separate hardware, it
 prints the manual commands instead — see §5.
 
-**Not done by `install.sh`:** generating the HTTPS/CA certificates in the first place
-(§4.2 — needed before either of the above can do anything, since both depend on
-`data/tls/ca.key` already existing) and flipping listener 8883 to actually require a
-Tier A certificate (`./scripts/sync-mosquitto-tier-a.sh`, §5.1/§5.3 — left manual since
-it's a heavier, full-broker-restart change). Run those separately once, or whenever you
-rotate the CA.
+**Not done by `install.sh`:** the CA, the certificates and the pairing page. On a machine that
+also runs the broker, one more script does all of that, once:
+
+```bash
+sudo bash scripts/install-authenticator-service.sh
+sudo openpiste-authenticator password
+```
+
+A fresh Pi image does everything by itself: `docs/pi-image-quickstart.md`.
 
 ## 2. Starting, stopping, and auto-start on boot
 
@@ -430,7 +433,7 @@ that document. A change to the wire protocol is a pull request against
 |---|---|---|
 | `PORT` | `3001` | Plain HTTP port |
 | `HTTPS_PORT` | `3443` | HTTPS port — only listens if `data/tls/server.{key,crt}` exist (§4.2) |
-| `SESSION_SECRET` | placeholder | **Change this before going to production** — `install.sh` prints a generator command; not auto-generated because a fresh random value would invalidate all existing sessions on every restart if it weren't persisted |
+| `SESSION_SECRET` | random | Signs the login cookies. Made by `install.sh`; after changing it, everybody has to log in again |
 
 OPP2 broker settings (URL, enable/disable) are **not** environment variables — they're
 stored in the DB and configured via the `/opp2.html` admin UI, since they're meant to

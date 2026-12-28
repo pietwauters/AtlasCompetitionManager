@@ -14,7 +14,7 @@
 # already-existing filesystem that you point it at explicitly.
 #
 # Usage:
-#   ./scripts/prepare-pi-firstboot.sh <root-mountpoint> <target-username>
+#   ./scripts/prepare-pi-firstboot.sh <root-mountpoint> <target-username> [branch]
 #
 # <root-mountpoint>  where you mounted the Pi's root (ext4, NOT the small FAT32
 #                    boot partition) partition on this machine, e.g. /media/you/rootfs
@@ -24,13 +24,18 @@
 
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "Usage: $0 <root-mountpoint> <target-username>" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+  echo "Usage: $0 <root-mountpoint> <target-username> [branch]" >&2
   exit 1
 fi
 
 ROOT_MNT="$1"
 TARGET_USER="$2"
+BRANCH="${3:-main}" # another one only to test it before a merge
+if [[ ! "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]*$ || ! "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+  echo "!! Not a valid user name or branch name." >&2
+  exit 1
+fi
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # ---------------------------------------------------------------------------
@@ -52,7 +57,7 @@ if [[ ! -d "$ROOT_MNT/etc/systemd/system" ]]; then
   exit 1
 fi
 
-echo "==> Target: $ROOT_MNT (user: $TARGET_USER)"
+echo "==> Target: $ROOT_MNT (user: $TARGET_USER, branch: $BRANCH)"
 
 # ---------------------------------------------------------------------------
 # Write atlas-firstboot.sh, substituting the real username in for the
@@ -60,7 +65,7 @@ echo "==> Target: $ROOT_MNT (user: $TARGET_USER)"
 # ---------------------------------------------------------------------------
 echo "==> Writing opt/atlas-firstboot.sh"
 sudo mkdir -p "$ROOT_MNT/opt"
-sed "s/__TARGET_USER__/$TARGET_USER/" "$DIR/scripts/atlas-firstboot.sh" \
+sed "s/__TARGET_USER__/$TARGET_USER/; s|__BRANCH__|$BRANCH|" "$DIR/scripts/atlas-firstboot.sh" \
   | sudo tee "$ROOT_MNT/opt/atlas-firstboot.sh" >/dev/null
 sudo chmod 755 "$ROOT_MNT/opt/atlas-firstboot.sh"
 
@@ -108,4 +113,4 @@ sudo systemctl --root="$ROOT_MNT" is-enabled atlas-firstboot.service
 echo ""
 echo "Safe to unmount/eject $ROOT_MNT now and boot the Pi."
 echo "First boot will take real time (apt + npm installs on a Pi, not a desktop) —"
-echo "watch progress with: ssh $TARGET_USER@openpiste.local 'tail -f /var/log/atlas-firstboot.log'"
+echo "watch progress with: ssh -t $TARGET_USER@raspberrypi.local 'sudo tail -f /var/log/atlas-firstboot.log'"
