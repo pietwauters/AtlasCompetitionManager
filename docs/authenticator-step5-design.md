@@ -1,7 +1,7 @@
 # Authenticator step 5: backup, first boot, second machine (design draft)
 
-*Draft of 2026-12-28, approved by Piet the same day, with the proposals of section 6. 5a is built, not
-yet tested on the Pi; 5b and 5c are not built. Part of
+*Draft of 2026-12-28, approved by Piet the same day, with the proposals of section 6. 5a is built and
+passed the Pi test the same day; 5b and 5c are not built. Part of
 `docs/authenticator-split-plan.md`.*
 
 ## 1. Two backups instead of one
