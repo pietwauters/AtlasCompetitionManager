@@ -9,10 +9,18 @@ const Provisioning = require('./provisioning');
 const Pairing = require('./pairing');
 const Slots = require('./slots');
 const CrlRenewal = require('./crlRenewal');
+const Standby = require('./standby');
+
+function checkActive() {
+  if (Standby.reason()) throw new Error(`Not possible now: ${Standby.reason()}`);
+}
 
 const api = {
   // Tier A
-  async createTicket(role, deviceLabel, createdBy) { return Provisioning.createTicket(role, deviceLabel, createdBy); },
+  async createTicket(role, deviceLabel, createdBy) {
+    checkActive();
+    return Provisioning.createTicket(role, deviceLabel, createdBy);
+  },
   async listTickets() { return Provisioning.listTickets(); },
   async listCertificates() { return Provisioning.listCertificates(); },
   // brokerError: null once the broker refuses the certificate, otherwise why not yet
@@ -25,6 +33,9 @@ const api = {
   async closeReusedCode(ticketId) { return Provisioning.closeReusedCode(ticketId); },
   async slotStats() { return Slots.stats(); },
   async purgeRevokedCertificates() { return Provisioning.purgeRevokedCertificates(); },
+  // Another authenticator on the same broker (presence.js). Only as a service.
+  async presence() { return Standby.get(); },
+  async takeOver() { require('./presence').takeOver(); return Standby.get(); },
   // Tier B
   async assignCredential(deviceLabel) { return Pairing.assignCredential(deviceLabel); },
   async listCredentials() { return Pairing.listCredentials(); },
@@ -39,6 +50,7 @@ const api = {
   // CRL
   async crlStatus() { return Provisioning.getCrlDeploymentStatus(); },
   async pushCrl() {
+    checkActive();
     try {
       return await Provisioning.pushCrlToBroker();
     } catch (e) {
