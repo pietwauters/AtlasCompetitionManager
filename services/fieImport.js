@@ -84,21 +84,29 @@ function toHandedness(raw) {
 // Core import
 // ---------------------------------------------------------------------------
 
+// The organising country too: the FIE calls every World Cup "Coupe du Monde".
 const stmtFindTournament = db.prepare(`
   SELECT id FROM tournaments
-  WHERE championship = ? AND name = ? AND fie_season = ?
+  WHERE championship IS @championship AND name = @name AND fie_season IS @season
+    AND organizing_federation IS @federation
   LIMIT 1
 `);
 const stmtInsertTournament = db.prepare(`
   INSERT INTO tournaments (name, championship, fie_season, organizing_federation, status)
   VALUES (@name, @championship, @season, @federation, 'open')
 `);
-const stmtFindCompetitionByFieId = db.prepare('SELECT id FROM competitions WHERE fie_id = ?');
+// The FIE reuses its numbers every season. A season may be missing on competitions imported
+// into a tournament without one, before the season was stored: the date then decides.
+const stmtFindCompetitionByFieId = db.prepare(`
+  SELECT id, tournament_id FROM competitions
+  WHERE fie_id = @fieId AND (fie_season IS @season OR (fie_season IS NULL AND date IS @date))
+  ORDER BY fie_season IS NULL LIMIT 1
+`);
 const stmtInsertCompetition = db.prepare(`
   INSERT INTO competitions
-    (tournament_id, name, weapon, gender, date, fie_id, seeding_issuer, status)
+    (tournament_id, name, weapon, gender, date, fie_id, fie_season, seeding_issuer, status)
   VALUES
-    (@tournament_id, @name, @weapon, @gender, @date, @fie_id, @seeding_issuer, 'active')
+    (@tournament_id, @name, @weapon, @gender, @date, @fie_id, @fie_season, @seeding_issuer, 'active')
 `);
 const stmtFindCompetitorByFieId = db.prepare(
   'SELECT id FROM competitors WHERE competition_id = ? AND fie_id = ?'
@@ -133,19 +141,21 @@ const stmtActiveCompetitorsForSeeding = db.prepare(`
 const stmtSetInitialSeed = db.prepare('UPDATE competitors SET initial_seed = ? WHERE id = ?');
 
 const findOrCreateTournament = db.transaction((championship, titreLong, season, federation) => {
-  const existing = stmtFindTournament.get(championship, titreLong, season);
+  const existing = stmtFindTournament.get({ championship, name: titreLong, season, federation });
   if (existing) return existing.id;
 
   const { lastInsertRowid } = stmtInsertTournament.run({ name: titreLong, championship, season, federation });
   return lastInsertRowid;
 });
 
-const findOrCreateCompetition = db.transaction((tournamentId, attrs, weapon) => {
-  if (attrs.ID) {
-    const existing = stmtFindCompetitionByFieId.get(Number(attrs.ID));
-    if (existing) return existing.id;
-  }
+function findCompetition(attrs) {
+  if (!attrs.ID) return undefined;
+  return stmtFindCompetitionByFieId.get({
+    fieId: Number(attrs.ID), season: attrs.Annee || null, date: toIso(attrs.Date),
+  });
+}
 
+const createCompetition = db.transaction((tournamentId, attrs, weapon) => {
   const { lastInsertRowid } = stmtInsertCompetition.run({
     tournament_id:   tournamentId,
     name:            attrs.TitreLong || '',
@@ -153,6 +163,7 @@ const findOrCreateCompetition = db.transaction((tournamentId, attrs, weapon) => 
     gender:          attrs.Sexe || 'M',
     date:            toIso(attrs.Date),
     fie_id:          attrs.ID ? Number(attrs.ID) : null,
+    fie_season:      attrs.Annee || null,
     seeding_issuer:  attrs.Championnat || null,
   });
   Competition.assignDefaultCode(lastInsertRowid);
@@ -240,10 +251,12 @@ const FieImport = {
     const result = { tournament_id: null, competition_id: null, created: 0, updated: 0, skipped: 0, warnings: [] };
 
     db.transaction(() => {
-      result.tournament_id = tournamentId
-        ?? findOrCreateTournament(championship, titreLong, season, federation);
-
-      result.competition_id = findOrCreateCompetition(result.tournament_id, root, weapon);
+      // An existing competition stays in its tournament, whatever that is called by now.
+      const existing = findCompetition(root);
+      result.tournament_id = existing ? existing.tournament_id
+        : tournamentId ?? findOrCreateTournament(championship, titreLong, season, federation);
+      result.competition_id = existing ? existing.id
+        : createCompetition(result.tournament_id, root, weapon);
 
       for (const t of tireurs) {
         try {

@@ -28,9 +28,13 @@ if (_brokerUrl) {
 const app  = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(express.json());
+// These read their own body, after the login check, with room for a whole file.
+const FILE_IMPORTS = new Set(['/api/fie/import', '/api/people/import']);
+const unlessImport = (parse) => (req, res, next) => (FILE_IMPORTS.has(req.path) ? next() : parse(req, res, next));
+
+app.use(unlessImport(express.json()));
 app.use(express.urlencoded({ extended: false }));
-app.use(express.text({ type: ['text/csv', 'text/plain'] }));
+app.use(unlessImport(express.text({ type: ['text/csv', 'text/plain'] })));
 
 app.use(session({
   store:             new SQLiteStore(),
@@ -100,6 +104,15 @@ app.use('/api',        writeOnly('director'), require('./routes/teamMatches'));
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Pages read every API answer as JSON; Express's own error page would leave them silent.
+app.use('/api', (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  const error = status === 413 ? 'This file is too large to import.' : status >= 500 ? 'Internal error, see the log.' : err.message;
+  res.status(status).json({ error });
 });
 
 app.listen(PORT, () => {

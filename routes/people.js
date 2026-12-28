@@ -46,7 +46,7 @@ router.get('/export', (req, res) => {
 
 // Import fencers from CSV.
 // Body: raw CSV text (Content-Type: text/plain or text/csv)
-router.post('/import', (req, res) => {
+router.post('/import', express.text({ type: ['text/csv', 'text/plain'], limit: '10mb' }), (req, res) => {
   const csvText = typeof req.body === 'string' ? req.body : '';
   if (!csvText.trim()) return res.status(400).json({ error: 'CSV body is required' });
   try {
