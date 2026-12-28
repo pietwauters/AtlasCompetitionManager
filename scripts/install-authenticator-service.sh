@@ -5,14 +5,19 @@
 # (install.sh) and Mosquitto (scripts/provision-broker.sh).
 #
 #   sudo bash scripts/install-authenticator-service.sh            install or repair
+#   sudo bash scripts/install-authenticator-service.sh --update   only the service: Atlas and
+#                                                                 the broker keep running
 #   sudo bash scripts/install-authenticator-service.sh --revert   back to embedded
+#
+# The installation itself is the authenticator's own (authenticator/scripts/install.sh);
+# this does Atlas's part.
 #
 # Safe to run twice. Not during a competition: Atlas stops for a moment and the broker
 # restarts. Paired devices need nothing: the CA, their certificates and passwords stay.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CTL_SRC="$DIR/scripts/authenticator-ctl.sh"
+INSTALLER="$DIR/authenticator/scripts/install.sh"
 CTL=/usr/local/sbin/openpiste-authenticator
 APP=/opt/openpiste-authenticator
 DATA=/var/lib/openpiste-authenticator
@@ -92,136 +97,31 @@ revert() {
 }
 
 if [[ "${1:-}" == "--revert" ]]; then revert; exit 0; fi
+CMS=(--cms-user "$ATLAS_USER" --cms-dir "$DIR/data/tls" --cms-restart "pm2 restart atlas")
+if [[ "${1:-}" == "--update" ]]; then exec bash "$INSTALLER" "${CMS[@]}"; fi
 if [[ -n "${1:-}" ]]; then echo "Unknown option: $1" >&2; exit 2; fi
 
-echo "==> Checking"
-fail() { echo "$1" >&2; exit 1; }
-[[ -d /run/systemd/system ]] || fail "This needs systemd."
-command -v mosquitto >/dev/null || fail "Mosquitto is not on this machine; the authenticator must run next to it."
-NEW_CA=0
-if [[ ! -f "$DIR/data/tls/ca.key" && ! -f "$DATA/tls/ca.key" ]]; then
-  # A certificate without its key: there was a CA, and paired devices still trust it.
-  [[ ! -f "$DIR/data/tls/ca.crt" && ! -f "$DATA/tls/ca.crt" ]] \
-    || fail "The key of this machine's CA is missing. Restore it from a backup. To start with a new CA, and pair every device again, delete ca.crt in $DIR/data/tls and $DATA/tls first."
-  NEW_CA=1
+MOVE=()
+if [[ -f "$DIR/data/tls/ca.key" || ! -f "$DATA/authenticator.db" ]]; then
+  MOVE=(--from-embedded "$DIR/data/authenticator" "$DIR/data/tls")
 fi
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=12)||(a===20&&b>=19)?0:1)' \
-  || fail "Node 20.19 or later is needed (this is $(node --version))."
-
-echo "==> User and group"
-getent group "$ADMIN_GROUP" >/dev/null || groupadd --system "$ADMIN_GROUP"
-id "$AUTH_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$DATA" --shell /usr/sbin/nologin "$AUTH_USER"
-usermod -aG "$ADMIN_GROUP" "$ATLAS_USER"
-
-echo "==> Installing the code in $APP (Atlas keeps running)"
-echo "ATLAS_DIR=$(printf %q "$DIR")" > "$ENV_FILE"
-bash "$CTL_SRC" install-code
+# The slow part, and the one that needs internet, while Atlas keeps running.
+bash "$INSTALLER" "${CMS[@]}" "${MOVE[@]}" --only-code
 
 trap 'echo "" >&2; echo "FAILED. Fix the cause and run this again, or go back with:" >&2; echo "  sudo bash scripts/install-authenticator-service.sh --revert" >&2' ERR
 
 stop_atlas
-systemctl stop openpiste-authenticator 2>/dev/null || true
-if [[ $NEW_CA == 0 ]]; then backup_data; fi
-
-install -d -o "$AUTH_USER" -g "$AUTH_USER" -m 700 "$DATA" "$DATA/tls"
-if [[ -f "$DIR/data/tls/ca.key" || ( $NEW_CA == 1 && ! -f "$DATA/authenticator.db" ) ]]; then
-  echo "==> Moving the authenticator's data to $DATA"
+if [[ ${#MOVE[@]} -gt 0 ]]; then
+  if [[ -f "$DIR/data/tls/ca.key" ]]; then backup_data; fi
   # Brings the authenticator's own database up to date first, also on an installation
   # that never ran it.
-  as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
-  rm -f "$DATA"/authenticator.db*
-  cp "$DIR"/data/authenticator/authenticator.db* "$DATA/"
-  for f in ca.key ca.crt ca.crl ca.srl; do
-    if [[ -f "$DIR/data/tls/$f" ]]; then cp "$DIR/data/tls/$f" "$DATA/tls/$f"; fi
-  done
-  if [[ -d "$DIR/data/tls/ca-db" ]]; then rm -rf "$DATA/tls/ca-db"; cp -r "$DIR/data/tls/ca-db" "$DATA/tls/ca-db"; fi
-  chown -R "$AUTH_USER:$AUTH_USER" "$DATA"
-  if [[ $NEW_CA == 0 ]]; then
-    chmod 600 "$DATA/tls/ca.key"
-    cmp "$DIR/data/tls/ca.key" "$DATA/tls/ca.key"
-  fi
+  as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./lib/authenticatorPaths'); require('./authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
 fi
-if [[ $NEW_CA == 1 ]]; then
-  echo "==> New CA, server certificate and TLS listeners"
-  "$CTL" create-ca
-fi
-# Proves that the new user can use both before the originals go.
-sudo -u "$AUTH_USER" env AUTHENTICATOR_DATA_DIR="$DATA" node "$APP/authenticator/cli.js" identity
-rm -rf "$DIR/data/tls/ca.key" "$DIR/data/tls/ca.crl" "$DIR/data/tls/ca.srl" "$DIR/data/tls/ca-db" "$DIR/data/authenticator"
+bash "$INSTALLER" "${CMS[@]}" --skip-code "${MOVE[@]}"
 
-if [[ ! -f "$DIR/data/tls/server.crt" ]] || ! grep -rqs "^listener 8883" /etc/mosquitto/mosquitto.conf /etc/mosquitto/conf.d; then
-  echo "==> Server certificate and TLS listeners"
-  "$CTL" server-cert
-fi
-if [[ ! -f "$DIR/data/tls/software-client.crt" ]]; then
-  echo "==> Atlas's certificate for the broker"
-  "$CTL" issue-cms
-fi
-
-echo "==> Service and sudo grant"
-cat > "$UNIT_FILE" <<UNIT
-[Unit]
-Description=OpenPiste authenticator (provisioning authority)
-Wants=network-online.target
-After=network-online.target mosquitto.service time-sync.target
-
-[Service]
-User=$AUTH_USER
-Group=$ADMIN_GROUP
-Environment=AUTHENTICATOR_DATA_DIR=$DATA
-Environment=AUTHENTICATOR_SOCKET=/run/openpiste-authenticator/admin.sock
-ExecStart=$(command -v node) $APP/authenticator/server.js
-WorkingDirectory=$APP
-RuntimeDirectory=openpiste-authenticator
-RuntimeDirectoryMode=0750
-UMask=0077
-Restart=on-failure
-RestartSec=5
-PrivateTmp=true
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-echo "$AUTH_USER ALL=(root) NOPASSWD: $APP/scripts/push-tier-a-crl.sh" > "$SUDOERS.tmp"
-chmod 440 "$SUDOERS.tmp"
-visudo -cqf "$SUDOERS.tmp"
-mv "$SUDOERS.tmp" "$SUDOERS"
 # Atlas's own grant for the CRL push is no longer needed.
 { grep -rlE "^[^#].*$DIR/scripts/push-tier-a-crl.sh" /etc/sudoers.d 2>/dev/null || true; } \
   | xargs -r sed -i -E "s|^([^#].*$DIR/scripts/push-tier-a-crl.sh)|$MARK\1|"
-systemctl daemon-reload
-
-echo "==> Broker: ACL with the authenticator's identity, current CRL"
-"$CTL" acl
-"$CTL" crl
-
-echo "==> Starting"
-systemctl enable openpiste-authenticator >/dev/null 2>&1
-systemctl restart openpiste-authenticator
 set_mode service
 restart_pm2
-
-echo "==> Checking the result"
-ok=1
-check() { if "${@:2}" >/dev/null 2>&1; then echo "  ok    $1"; else echo "  FAIL  $1"; ok=0; fi; }
-sock() { curl -sf -m 10 --unix-socket /run/openpiste-authenticator/admin.sock -X POST -d '[]' http://localhost/presence; }
-connected() {
-  local i
-  for i in $(seq 15); do
-    journalctl -u openpiste-authenticator --since "-2min" --no-pager | grep -q "connected to .* as authenticator" && return 0
-    sleep 1
-  done
-  return 1
-}
-check "service connected to the broker as 'authenticator'" connected
-check "Atlas's user reaches the authenticator" sudo -u "$ATLAS_USER" bash -c "$(declare -f sock); sock"
-check "Atlas's user cannot read the CA key" bash -c "! sudo -u '$ATLAS_USER' cat '$DATA/tls/ca.key'"
-check "another user cannot reach the authenticator" bash -c "$(declare -f sock); ! sudo -u nobody bash -c \"\$(declare -f sock); sock\""
 trap - ERR
-if [[ $ok == 1 ]]; then
-  echo "Done. Set the password of its page, https://openpiste.local:3444, with:"
-  echo "  sudo openpiste-authenticator password"
-else
-  echo "Something is not right. Look at: journalctl -u openpiste-authenticator -n 50" >&2
-  exit 1
-fi

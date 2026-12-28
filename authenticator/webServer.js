@@ -1,7 +1,7 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// The authenticator's own page (docs/authenticator-step4-design.md), as a service: HTTPS
+// The authenticator's own page, as a service: HTTPS
 // with a certificate of its own CA, and a login. After the login it offers the functions
 // of api.js. Embedded in a CMS, page.js serves the same page.
 const crypto = require('crypto');

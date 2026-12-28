@@ -50,7 +50,7 @@ if [[ ! -f "$TLS_DIR/ca.crt" ]]; then
 fi
 
 echo "Refreshing CRL Last/Next Update (Atlas-DB only, no sudo)..."
-node -e "require('$DIR/authenticator').Provisioning.refreshCrl().catch((e) => { console.error(e.message); process.exit(1); });"
+node "$DIR/scripts/authenticator-cli.js" refresh-crl
 # The ACL too: a reload doesn't disconnect a revoked device that is still connected, but
 # without its rules it can no longer publish.
 "$DIR/scripts/sync-mosquitto-scoresheet-acl.sh"

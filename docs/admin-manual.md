@@ -23,7 +23,7 @@ unless stated otherwise.
 | Push certs to the MQTT broker | `./scripts/install-broker-cert.sh` | yes |
 | Give the CMS itself a broker certificate | `./scripts/provision-cms-client-cert.sh` | no |
 | Push Tier A certs/CRL to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-tier-a.sh` | yes |
-| Add more scoresheet pairing credentials (with the service: `sudo openpiste-authenticator add-credentials 10`, which also tells the broker) | `node authenticator/cli.js add-credentials 10` | no |
+| Add more scoresheet pairing credentials (with the service: `sudo openpiste-authenticator add-credentials 10`, which also tells the broker) | `node scripts/authenticator-cli.js add-credentials 10` | no |
 | Push credential pool to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-scoresheet-acl.sh` | yes |
 | Scan for / connect to WiFi networks (also triggered from admin.html's WiFi card) | `./scripts/configure-wifi.sh scan <CC>` / `connect <CC> <ssid>` | yes |
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
@@ -284,7 +284,7 @@ password" section. Enter a name and show the QR code to the new device.
 
 ```bash
 sudo openpiste-authenticator add-credentials 10   # with the service: also tells the broker
-node authenticator/cli.js add-credentials 10      # without it
+node scripts/authenticator-cli.js add-credentials 10      # without it
 ```
 
 Without the service, **this alone does not make new credentials usable at the broker**: you
@@ -323,7 +323,7 @@ script above has to run once after installing or upgrading, to write those rules
 - Room for each kind: 60 scoring devices, 60 remotes, 60 scoresheets, 20 for video review.
   The pairing page warns when five or fewer are left. To add 20:
   `sudo openpiste-authenticator add-slots apparatus 20`, or without the separate service
-  `node authenticator/cli.js add-slots apparatus 20` followed by the script above.
+  `node scripts/authenticator-cli.js add-slots apparatus 20` followed by the script above.
 - Revoking a certificate on the pairing page reaches the broker by itself. If it can't, the page
   says why and it is tried again every hour.
 - A revoked device that is still connected stays connected until it is switched off. To take
@@ -401,7 +401,7 @@ and leave it switched off. When the first one fails:
 backups on the second one, switch that off, and restore them on the first.
 
 Without the authenticator as a service, the commands are
-`node authenticator/cli.js backup <file>` and, with Atlas stopped, `node authenticator/cli.js
+`node scripts/authenticator-cli.js backup <file>` and, with Atlas stopped, `node scripts/authenticator-cli.js
 restore <file>`, which says what to run next. Files made by the old `create-failover-bundle.sh`
 can only be restored with a version from before 2026-12-28.
 

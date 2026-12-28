@@ -1,6 +1,6 @@
 # Authenticator step 8: its own repository
 
-*Written and approved by Piet 2026-12-28. Part of `docs/authenticator-split-plan.md`. Step 8 comes before step 7 (Windows).*
+*Written and approved by Piet 2026-12-28. 8a is built, not yet tested on the Pi. Part of `docs/authenticator-split-plan.md`. Step 8 comes before step 7 (Windows).*
 
 ## 1. Goal
 

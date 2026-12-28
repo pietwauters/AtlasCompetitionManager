@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# For the tests: runs the command without root.
+if [[ "$1" == -n ]]; then shift; fi
+exec "$@"

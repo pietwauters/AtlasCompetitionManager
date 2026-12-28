@@ -29,7 +29,7 @@ function checkNotInUse() {
     if (db.pragma('journal_mode = DELETE', { simple: true }) !== 'delete') throw new Error('in use');
   } catch (e) {
     if (e.message !== 'in use' && e.code !== 'SQLITE_BUSY') throw e;
-    throw new Error('The authenticator is still running (or Atlas, when it is part of it). Stop it first.');
+    throw new Error('The authenticator is still running (or the competition software, when it is part of it). Stop it first.');
   } finally {
     db.close();
   }

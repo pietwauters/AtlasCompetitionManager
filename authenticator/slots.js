@@ -1,8 +1,8 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// Slots: broker identities prepared in advance (docs/authenticator-step6b-design.md §1,
-// OpenPiste/protocols docs/deployment.md §11). Their access rules are written to the broker
+// Slots: broker identities prepared in advance
+// (OpenPiste/protocols docs/deployment.md §11). Their access rules are written to the broker
 // once, by an administrator; pairing a device then only takes a free slot here. That needs
 // no elevated permission, and no restart on platforms where the broker can't reload.
 const db = require('./db');

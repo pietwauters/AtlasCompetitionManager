@@ -48,13 +48,7 @@ if [[ ! -f "$DIR/data/tls/ca.key" || ! -f "$DIR/data/tls/ca.crt" ]]; then
 fi
 
 echo "Issuing Atlas's own Tier A client certificate (CN=software-cms)..."
-node -e "
-  const { Provisioning } = require('$DIR/authenticator');
-  Provisioning.issueCmsCertificate().then(({ serial }) => {
-    console.log('  Issued, serial ' + serial + '.');
-    console.log('  Written to $DIR/data/tls/software-client.{key,crt}.');
-  }).catch((e) => { console.error(e.message); process.exit(1); });
-"
+node "$DIR/scripts/authenticator-cli.js" issue-cms
 
 echo ""
 echo "Done. Next steps:"

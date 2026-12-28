@@ -497,19 +497,17 @@ problems. Whichever mode is built, both sync points must be standardized OPP2 me
 not an Atlas-specific REST call — no such message exists in the spec yet.
 
 ### `authenticator/` — the provisioning authority, MIT, own boundary (2026-12-20)
-Tier A provisioning, the Tier B credential pool, the CA and the CRL live in
-`authenticator/` (`provisioning.js`, `pairing.js`, `mqttProvisioning.js`), not in
-`services/`. Atlas uses them only through `authenticator/index.js`. This folder is
-**MIT-licensed** (`authenticator/LICENSE`, SPDX header in every file), unlike the rest
-of Atlas, because it will move to its own repository: see
-`docs/authenticator-split-plan.md`. Rules:
-- Nothing under `authenticator/` may `require` Atlas code. The single exception is
-  `authenticator/db.js`, which re-exports Atlas's `db` until step 2 of the plan.
-- It does not use Atlas's MQTT client: `lib/opp2Client.js` passes it a
-  `publishProvisionResponse(topic, body)` function.
-- Atlas's other rules still apply (module-level prepared statements, `'use strict'`
-  as the first line, the SPDX header below it); `scripts/check-architecture.sh`
-  checks `authenticator/` too.
+The CA, pairing, the Tier B credential pool, the CRL and the setup of the broker. **MIT-licensed**
+(SPDX header in every file), unlike the rest of Atlas, because it moves to its own repository:
+`docs/authenticator-step8-design.md`. Ready for that since 2026-12-28 (step 8a). Rules:
+- Nothing under `authenticator/` may require Atlas code, name an Atlas path or depend on a
+  particular CMS. It has no default data folder: `lib/authenticatorPaths.js` sets Atlas's when
+  embedded, so load that before any of its files.
+- Its scripts are in `authenticator/scripts/`. Atlas's `scripts/generate-tls-cert.sh`,
+  `install-broker-cert.sh`, `provision-broker.sh` and `push-tier-a-crl.sh` only call those with
+  Atlas's folders. Embedded command line: `node scripts/authenticator-cli.js`.
+- Its own tests: `cd authenticator && npm ci && npm test` (real Mosquitto, no root).
+- Atlas's other rules still apply; `scripts/check-architecture.sh` checks it too.
 
 ### Tier A (certificate-based) device provisioning — complete, 2026-07-14/15
 Implements `docs/deployment.md` §8 (formerly `level2.md` §30.5): embedded/native components authenticate with a TLS
@@ -540,8 +538,8 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
   port 3444 with its own password; embedded, Atlas serves it to a director. Never add pairing,
   revoking or credentials to Atlas itself: over the socket Atlas may only ask for the
   warnings in `authenticator/client.js`'s `METHODS` (`docs/authenticator-step4-design.md`).
-- Service mode runs a copy: after changing `authenticator/`, `sudo openpiste-authenticator
-  update` (`sudo update.sh` does it too).
+- Service mode runs a copy: after changing `authenticator/`, run `sudo bash
+  scripts/install-authenticator-service.sh --update` (`sudo update.sh` does it too).
 
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
 Two, both in Node only (a venue may have no internet to install a program):
@@ -865,8 +863,8 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `lib/deFormation.js` | FIE DE tableau seeding (buildSeedPositions, buildDE) |
 | `lib/opp2Client.js` | OPP2 MQTT client singleton |
 | `lib/authenticatorLink.js` | Atlas's only way to the authenticator, embedded or over its local socket |
-| `scripts/install-authenticator-service.sh` | Makes the authenticator its own service; `--revert` goes back |
-| `scripts/authenticator-ctl.sh` | `sudo openpiste-authenticator acl\|crl\|update\|issue-cms\|server-cert\|status` |
+| `scripts/install-authenticator-service.sh` | Makes the authenticator its own service (calls `authenticator/scripts/install.sh`); `--update`, `--revert` |
+| `authenticator/scripts/authenticator-ctl.sh` | `sudo openpiste-authenticator acl\|crl\|update\|issue-cms\|server-cert\|status` |
 | `lib/opp2Composer.js` | Builds/publishes OPP2 messages (fencers, match, score, record) |
 | `services/phases.js` | Orchestrator: findById/findByCompetition, close/simulate/reopen/delete (mixed pool+DE logic), re-exports the two files below |
 | `services/poolPhases.js` | Pool-specific: calcOptions, create, calculateRankings |

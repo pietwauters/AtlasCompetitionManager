@@ -125,10 +125,10 @@ AUTH_CTL=/usr/local/sbin/openpiste-authenticator
 if [[ -x "$AUTH_CTL" ]]; then
   if $IS_ROOT; then
     echo "==> Updating the authenticator service"
-    bash "$APP_DIR/scripts/authenticator-ctl.sh" update
+    bash "$APP_DIR/scripts/install-authenticator-service.sh" --update
   else
     echo "    The authenticator service still runs its old code. To update it too:"
-    echo "      sudo bash scripts/authenticator-ctl.sh update"
+    echo "      sudo bash scripts/install-authenticator-service.sh --update"
   fi
 fi
 

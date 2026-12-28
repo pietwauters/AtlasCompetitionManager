@@ -46,7 +46,7 @@ function randomPassword() {
 }
 
 const Pairing = {
-  // Broker-side batch generation (scripts/top-up-credential-pool.js). Atlas-DB only —
+  // Broker-side batch generation (cli.js add-credentials). Database only —
   // pushing these out to Mosquitto is a separate, sudo-gated step
   // (scripts/sync-mosquitto-scoresheet-acl.sh).
   createPoolBatch(count) {
@@ -87,7 +87,7 @@ const Pairing = {
     return stmtFindById.get(id);
   },
 
-  // Removes revoked rows from Atlas's own operator-facing list only — a revoked
+  // Removes revoked rows from the operator-facing list only — a revoked
   // row was already excluded from the broker regeneration
   // (scripts/sync-mosquitto-scoresheet-acl.sh only pushes revoked_at IS NULL
   // rows), so deleting it here has no effect on broker state either way. Purely

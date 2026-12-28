@@ -61,7 +61,7 @@ fi
 # which has to match the Node version too.
 if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
   echo "==> Updating the authenticator service"
-  bash "$APP_DIR/scripts/authenticator-ctl.sh" update
+  bash "$APP_DIR/scripts/install-authenticator-service.sh" --update
 fi
 
 # ---------------------------------------------------------------------------

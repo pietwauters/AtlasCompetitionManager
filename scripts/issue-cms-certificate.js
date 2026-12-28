@@ -25,6 +25,7 @@ if (!fs.existsSync(path.join(tlsDir, 'ca.key')) || !fs.existsSync(path.join(tlsD
   process.exit(0);
 }
 
+require('../lib/authenticatorPaths');
 const { Provisioning } = require('../authenticator');
 Provisioning.issueCmsCertificate().then(({ serial }) => {
   console.log(`Issued (serial ${serial}) — Atlas will use it automatically on next start,`);

@@ -1,24 +1,20 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// The authenticator's own database (docs/authenticator-split-plan.md, step 2b):
-// data/authenticator/authenticator.db, with its own migrations in
-// authenticator/migrations/. In a folder of its own, so that step 3 (a separate
-// service user) only has to change the owner of one folder.
-//
-// The one remaining link to Atlas: on first use, the authenticator's data is
-// imported once from Atlas's database (data/atlas.db), where it lived before.
+// The authenticator's own database, authenticator.db, with its own migrations in
+// migrations/. In Atlas, where the authenticator comes from, its data was part of Atlas's
+// database until 2026-12-23: that is imported once, on first use.
 const Database = require('better-sqlite3');
 const fs   = require('fs');
 const path = require('path');
 
-const { DATA_DIR: DB_DIR, ATLAS_DB_PATH } = require('./config');
+const { DATA_DIR: DB_DIR, IMPORT_DB } = require('./config');
 const DB_PATH  = path.join(DB_DIR, 'authenticator.db');
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 
 fs.mkdirSync(DB_DIR, { recursive: true });
 const db = new Database(DB_PATH);
-db.pragma('busy_timeout = 5000'); // Atlas and a script may open it at the same time
+db.pragma('busy_timeout = 5000'); // the CMS and a script may open it at the same time
 // Switching a new file to WAL needs exclusive access for a moment, and SQLite does not
 // always wait for it: when several processes create the database at once, retry.
 for (let attempt = 0; db.pragma('journal_mode', { simple: true }) !== 'wal'; attempt++) {
@@ -42,6 +38,9 @@ const stmtRecordMigration = db.prepare('INSERT INTO schema_migrations (filename)
 function migrate() {
   const applied = new Set(stmtListMigrations.all().map((r) => r.filename));
   const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+  if ([...applied].some((f) => !files.includes(f))) {
+    throw new Error(`${DB_PATH} was used by a newer version of the authenticator: install that version again`);
+  }
   for (const file of files) {
     if (applied.has(file)) continue;
     const done = db.transaction(() => {
@@ -79,8 +78,8 @@ const stmtAttachAtlas = db.prepare('ATTACH DATABASE ? AS atlas');
 // as a backup. Nothing to import (a new installation) is recorded the same way.
 function importFromAtlasOnce() {
   if (stmtImportDone.get()) return;
-  const haveAtlas = !!ATLAS_DB_PATH && fs.existsSync(ATLAS_DB_PATH);
-  if (haveAtlas) stmtAttachAtlas.run(ATLAS_DB_PATH);
+  const haveAtlas = !!IMPORT_DB && fs.existsSync(IMPORT_DB);
+  if (haveAtlas) stmtAttachAtlas.run(IMPORT_DB);
   try {
     db.transaction(() => {
       // Checked again inside the write lock: another process may have just done it.

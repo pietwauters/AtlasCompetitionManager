@@ -8,7 +8,7 @@
 // openpiste/{piste}/{publisher}/{type} shape lib/opp2Client.js's handleMessage
 // otherwise assumes, so this is wired in as a special case before that parsing runs.
 //
-// The authenticator does not use Atlas's MQTT client directly: the caller passes a
+// The authenticator does not use the CMS's MQTT client directly: the caller passes a
 // publishResponse(topic, body) function that adds the common OPP2 fields and
 // publishes (QoS 1, not retained). See lib/opp2Client.js.
 const Provisioning = require('./provisioning');

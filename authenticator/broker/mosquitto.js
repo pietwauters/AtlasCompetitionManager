@@ -53,7 +53,7 @@ topic write openpiste/+/x_ST37_SettingsManager/#
 `;
 
 // authenticatorCn: the identity that may publish provisioning responses: the
-// authenticator's own as a service, the CMS's when embedded in Atlas.
+// authenticator's own as a service, the CMS's when embedded.
 // revokedDevices: a reload keeps a revoked device connected, so it loses everything except
 // its connection message. Without that the broker also drops its Last Will, and the piste
 // would stay "online" for good after the device has gone.

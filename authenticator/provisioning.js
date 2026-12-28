@@ -39,20 +39,12 @@ const TLS_DIR = CA.TLS_DIR;
 const ROLES = ['apparatus', 'scoresheet', 'remote', 'var'];
 const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
-// Where scripts/sync-mosquitto-tier-a.sh installs the CRL. Atlas's own process
-// (running unprivileged) can never read this file's contents (root:mosquitto,
-// 640) — but fs.stat only needs execute permission on the parent directory, which
-// is world-readable, so its mtime is visible with no elevated access at all. That
-// mtime is a faithful proxy for the CRL's own "Last Update" field, since the sync
-// script always installs a freshly-copied file (never edits in place).
-const DEPLOYED_CRL_PATH = '/etc/mosquitto/certs/ca.crl';
-
-// The privileged tail of Tier A CRL sync (push, listener-conf rewrite, broker
-// reload) — split into its own script (2026-08-24) precisely so it alone can be
-// granted passwordless sudo, without also elevating refreshCrl
-// below, which must keep running as the same unprivileged user that
-// owns data/tls/. See pushCrlToBroker() and scripts/push-tier-a-crl.sh's header.
-const PUSH_CRL_SCRIPT = path.join(__dirname, '..', 'scripts', 'push-tier-a-crl.sh');
+// DEPLOYED_CRL: the CRL as installed at the broker. This process can't read it
+// (root:mosquitto, 640), but its time can be seen without any rights, and is that of the
+// last push: the script always installs a new file.
+// PUSH_CRL_SCRIPT: the only part that needs root. refreshCrl below must stay outside it, so
+// that the CRL itself keeps belonging to this user.
+const { DEPLOYED_CRL, PUSH_CRL_SCRIPT } = require('./config');
 
 const stmtInsertTicket = db.prepare(`
   INSERT INTO tier_a_tickets (code, role, device_label, created_by, expires_at)
@@ -268,8 +260,8 @@ const Provisioning = {
     return { certPem, caCertPem, serial, name: slot.name };
   },
 
-  // Self-issuance for Atlas's own OPP2 client — the "shouldn't the CMS itself
-  // authenticate to the broker" gap. Without it, lib/opp2Transport.js connects
+  // The certificate of the CMS's own OPP2 client — the "shouldn't the CMS itself
+  // authenticate to the broker" gap. Without it, the CMS connects
   // anonymously and relies on the backward-compat anonymous
   // `topic write openpiste/+/software/#` grant, which also means any other
   // anonymous client on the network can spoof software/* messages the apparatus is
@@ -277,17 +269,17 @@ const Provisioning = {
   // invariant). Unlike every other Tier A device, the CMS needs no ticket and no
   // CSR: the key pair is made here and its public key signed directly. CN is fixed
   // (software-cms): there is exactly one CMS per deployment. Writes the private key
-  // and certificate to data/tls/software-client.{key,crt} (the key never touches
+  // and certificate to software-client.{key,crt} (the key never touches
   // the DB, same as the CA's own key) and records the certificate in
   // tier_a_certificates for the same revocation machinery as every other one.
-  // dir: where to write them (default: the CA's folder, which is Atlas's when embedded).
+  // dir: where to write them (default: the CA's folder, which is also the CMS's when embedded).
   async issueCmsCertificate(dir = TLS_DIR) {
     const keys = await CA.generateKeyPair();
     const { certPem, caCertPem, serial } = await CA.issueClientCertificate({
       cn: 'software-cms', publicKey: keys.publicKey, days: CERT_DAYS,
     });
     await _recordAndSupersede({
-      serial, deviceId: 'cms', role: 'software', deviceLabel: 'Atlas CMS (self)', certPem,
+      serial, deviceId: 'cms', role: 'software', deviceLabel: 'Competition software', certPem,
     });
     fs.writeFileSync(path.join(dir, 'software-client.key'), await CA.exportPrivateKeyPem(keys.privateKey), { mode: 0o600 });
     fs.writeFileSync(path.join(dir, 'software-client.crt'), certPem);
@@ -323,7 +315,7 @@ const Provisioning = {
     return stmtFindCertById.get(id);
   },
 
-  // Removes revoked rows from Atlas's own operator-facing list only — deliberately
+  // Removes revoked rows from the operator-facing list only — deliberately
   // does NOT touch the revocations or regenerate the CRL, so a previously
   // revoked certificate stays revoked/untrusted at the broker forever, exactly as
   // it should (the CRL is made from authenticator_revocations, not from this table).
@@ -358,13 +350,13 @@ const Provisioning = {
   },
 
   // No-sudo staleness check for the CMS's own warning banner — see
-  // DEPLOYED_CRL_PATH. Returns null if the broker/deployed CRL can't be statted
+  // DEPLOYED_CRL. Returns null if the broker/deployed CRL can't be statted
   // at all (e.g. Mosquitto not installed on this machine), which the caller
   // should treat as "unknown," not "stale."
   getCrlDeploymentStatus() {
     let stat;
     try {
-      stat = fs.statSync(DEPLOYED_CRL_PATH);
+      stat = fs.statSync(DEPLOYED_CRL);
     } catch {
       return null;
     }
