@@ -23,7 +23,7 @@ unless stated otherwise.
 | Push certs to the MQTT broker | `./scripts/install-broker-cert.sh` | yes |
 | Give the CMS itself a broker certificate | `./scripts/provision-cms-client-cert.sh` | no |
 | Push Tier A certs/CRL to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-tier-a.sh` | yes |
-| Add more scoresheet pairing credentials | `node scripts/top-up-credential-pool.js [count]` | no |
+| Add more scoresheet pairing credentials (with the service: `sudo openpiste-authenticator add-credentials 10`, which also tells the broker) | `node authenticator/cli.js add-credentials 10` | no |
 | Push credential pool to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-scoresheet-acl.sh` | yes |
 | Scan for / connect to WiFi networks (also triggered from admin.html's WiFi card) | `./scripts/configure-wifi.sh scan <CC>` / `connect <CC> <ssid>` | yes |
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
@@ -195,11 +195,15 @@ self-service page, not a script: `http://openpiste.local:<PORT>/install-cert.htm
 
 ## 5. Device pairing: Tier A (certificates) and Tier B (username/password)
 
+All pairing is on **one page, the pairing page**: "Pair a device" on Atlas's admin page opens
+it. With the authenticator as its own service (the Pi) it is https://openpiste.local:3444, with
+its own password (5.1a). Otherwise Atlas shows the same page itself, to a director.
+
 Two ways a device authenticates to the broker, per `docs/level2.md` §30 — see
 `docs/security-provisioning-discussion.md` for the design and
 `docs/e-scoresheet-standalone-design.md` for the e-scoresheet specifically; this section
 is just the operational loop. **Tier A ("device-locked credentials")** is preferred and
-shown expanded by default on `/pairing.html`: the device generates its own keypair
+shown first on the pairing page: the device generates its own keypair
 locally and the private key never leaves it. **Tier B ("username & password")** is the
 fallback for devices that structurally can't do that — browsers/PWAs, i.e. the
 e-scoresheet, since a browser can't touch a platform keystore or select a client cert
@@ -207,13 +211,13 @@ from JS.
 
 ### 5.1 Tier A — pairing a scoring device
 
-**Day-to-day pairing:** no script — `/pairing.html`'s "Device-locked credentials"
+**Day-to-day pairing:** no script: the pairing page's "Devices with a certificate"
 section. Pick a role (`apparatus`/`scoresheet`/`remote`/`var`), enter a label, and
 you'll get a short ticket code. Type that into the device's own `/provision` page (it
 has no camera to scan a QR with, unlike the e-scoresheet). The same section lists every
 certificate issued so far, with a revoke button.
 
-**Revoking** in `/pairing.html` also tells the broker, which then refuses the device's next
+**Revoking** in the pairing page also tells the broker, which then refuses the device's next
 connection. A device that is still connected stays connected until it is switched off. If
 the broker could not be told, the page says why, and it is tried again every hour. By hand:
 
@@ -228,37 +232,37 @@ broker; afterwards it's a reload and every piste stays connected. Safe to re-run
 also during a competition.
 
 **Renewing the CRL** happens by itself: at every start and then weekly. The admin page
-warns when that hasn't worked and the CRL is about to expire. Revocations are never
+warns when that hasn't worked and the CRL is about to expire; the pairing page can renew it. Revocations are never
 removed from it.
 
 **Too many wrong codes:** after 10 wrong ticket codes while a code is open, all open codes
-are cancelled, and `/pairing.html` says so. Issue a new code.
+are cancelled, and the pairing page says so. Issue a new code.
 
 **A code used twice:** if a code comes in again within an hour after it was used, someone
-else may have known it. `/pairing.html` then shows both devices. If your own device was the
+else may have known it. The pairing page then shows both devices. If your own device was the
 one refused, revoke the other one and pair yours with a new code. If the right device was
 paired, close the message with the button next to it.
 
-**Checking the CA (optional).** `/pairing.html` and the scoring device's `/provision` page
+**Checking the CA (optional).** The pairing page and the scoring device's `/provision` page
 both show "CA:" with 16 digits. The same digits mean that the device was paired by this
 system, and not by another one in the same venue.
 
 **A second authenticator** on the same broker: the one that starts last only waits, and
-`/pairing.html` says so. It takes over a minute after the other one is switched off. If that
+the pairing page says so. It takes over a minute after the other one is switched off. If that
 computer is gone but its message stays, use the button "Use this authenticator". A restored
 standby server has its own broker, so it is not noticed: never leave both switched on.
 
-**Clearing old revoked entries from the list** (cosmetic only — `/pairing.html`
-showing clutter): the "Clear revoked" button in either Tier A's or Tier B's list.
-Removes them from Atlas's own display; does not touch broker state or the CRL, since a
+**Clearing old revoked entries from the list** (cosmetic only): tick "Show revoked" on the
+pairing page, then "Remove revoked from the list". Does not touch broker state or the CRL, since a
 revoked certificate must stay untrusted regardless of whether it's still shown.
 
 ### 5.1a The authenticator's own page
 
-With the authenticator as its own service, pairing and revoking also work on its own page,
-**https://openpiste.local:3444**, for certificates as well as user names and passwords. It
-works without Atlas, and has its own password, the same for everybody who pairs devices. Set
-or replace it on the broker machine:
+With the authenticator as its own service, the pairing page is its own:
+**https://openpiste.local:3444**. It works without Atlas, and has its own password, the same for
+everybody who pairs devices. Atlas can then no longer issue codes, revoke devices or read
+passwords, so nobody who breaks into Atlas can either. Set or replace the password on the
+broker machine:
 
 ```bash
 sudo openpiste-authenticator password
@@ -271,22 +275,21 @@ A browser warns about the certificate until the CA is installed on that device: 
 
 ### 5.2 Tier B — e-scoresheet pairing
 
-**Day-to-day pairing a device:** no script — `/pairing.html`'s "Username & password"
-section, enter a label, show the QR to the new device. This only touches Atlas's own
-database, not the broker.
+**Day-to-day pairing a device:** no script: the pairing page's "Devices with a user name and
+password" section. Enter a name and show the QR code to the new device.
 
-**Topping up the pool** (when `/pairing.html` shows it running low, or none exists yet):
+**Topping up the pool** (when the pairing page shows it running low, or none exists yet):
 
 ```bash
-node scripts/top-up-credential-pool.js        # adds 10 (default)
-node scripts/top-up-credential-pool.js 25     # adds a specific count
+sudo openpiste-authenticator add-credentials 10   # with the service: also tells the broker
+node authenticator/cli.js add-credentials 10      # without it
 ```
 
-No sudo — only writes to Atlas's own DB. **This alone does not make new credentials
-usable at the broker** — you still need the push step below.
+Without the service, **this alone does not make new credentials usable at the broker**: you
+still need the push step below.
 
 **Pushing the pool to the broker** — required after topping up, and required after
-revoking a device in `/pairing.html` (revoking there only marks it revoked in Atlas's
+revoking a device in the pairing page (revoking there only marks it revoked in the authenticator's
 DB; the credential stays valid at the broker until this runs):
 
 ```bash
@@ -319,7 +322,7 @@ script above has to run once after installing or upgrading, to write those rules
   The pairing page warns when five or fewer are left. To add 20:
   `sudo openpiste-authenticator add-slots apparatus 20`, or without the separate service
   `node authenticator/cli.js add-slots apparatus 20` followed by the script above.
-- Revoking a certificate on `/pairing.html` reaches the broker by itself. If it can't, the page
+- Revoking a certificate on the pairing page reaches the broker by itself. If it can't, the page
   says why and it is tried again every hour.
 - A revoked device that is still connected stays connected until it is switched off. To take
   its rights away at once: `sudo openpiste-authenticator crl`, or without the separate

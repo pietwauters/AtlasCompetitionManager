@@ -27,7 +27,7 @@ label { display: block; font-size: .85rem; margin-bottom: .6rem; }
 label.inline { display: flex; align-items: center; gap: .35rem; margin: 0; }
 input:not([type=checkbox]), select { display: block; width: 100%; font: inherit; padding: .5rem; margin-top: .2rem;
   color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
-button { font: inherit; font-size: .9rem; padding: .45rem .9rem; cursor: pointer; color: var(--text);
+button, a.button { font: inherit; font-size: .9rem; padding: .45rem .9rem; cursor: pointer; color: var(--text);
   background: var(--btn); border: 1px solid var(--border); border-radius: 5px; }
 button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
@@ -56,3 +56,4 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--border
   td { display: flex; justify-content: space-between; gap: 1rem; border: none; padding: .25rem 0; }
   td::before { content: attr(data-label); color: var(--muted); }
 }
+a.button { text-decoration: none; }

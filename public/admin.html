@@ -55,7 +55,7 @@
     </div>
     <div x-show="status.connected && status.brokerIdentity && status.brokerIdentity.connectedIp"
          style="font-size:.8rem;color:var(--clr-text-muted);margin-top:.5rem">
-      Connected to the broker at <code x-text="status.brokerIdentity.connectedIp"></code>.
+      Connected to the broker at <code x-text="status.brokerIdentity?.connectedIp"></code>.
     </div>
     <div x-show="status.brokerIdentity && status.brokerIdentity.mismatch"
          style="font-size:.8rem;color:var(--clr-danger-text);background:var(--clr-danger-bg);border:1px solid var(--clr-danger-border);border-radius:5px;padding:.4rem .6rem;margin-top:.6rem">
@@ -71,8 +71,9 @@
       ⚠ <code x-text="brokerUrl"></code> means "this device" to a tablet, not this server. Scoresheets on other
       devices will connect via <code x-text="effectiveBrokerUrl"></code> instead.
     </div>
-    <div x-show="status.crl && status.crl.isWarning"
-         :style="status.crl && status.crl.isStale
+    <!-- Its own element: a :style with text would overwrite x-show's display:none. -->
+    <div id="crl-warning" x-show="status.crl && status.crl.isWarning">
+    <div :style="status.crl && status.crl.isStale
                    ? 'font-size:.8rem;color:var(--clr-danger-text);background:var(--clr-danger-bg);border:1px solid var(--clr-danger-border);border-radius:5px;padding:.4rem .6rem;margin-top:.6rem'
                    : 'font-size:.8rem;color:var(--clr-warn-text);background:var(--clr-warn-bg);border:1px solid #ffe082;border-radius:5px;padding:.4rem .6rem;margin-top:.6rem'">
       <template x-if="status.crl && status.crl.isStale">
@@ -86,16 +87,12 @@
           after that, certificate-based devices (Tier A) may all be refused at once.</span>
       </template>
       <div style="margin-top:.4rem">
-        <button @click="refreshCrl()" :disabled="crlRefreshing"
-                style="font-size:.8rem;padding:.25rem .6rem;background:var(--clr-surface);border:1px solid var(--clr-danger-text);color:var(--clr-danger-text);border-radius:4px;cursor:pointer">
-          <span x-show="!crlRefreshing">Refresh CRL now</span>
-          <span x-show="crlRefreshing">Refreshing…</span>
-        </button>
+        <a href="/authenticator/">Renew it on the authenticator's page</a>
         <span style="font-size:.75rem;color:var(--clr-warn-text);margin-left:.4rem">
-          Atlas normally renews it by itself, every week. Needs a one-time sudoers grant (present when the authenticator runs as a service) — see <code>scripts/push-tier-a-crl.sh</code>. Falls back to
-          running <code>./scripts/sync-mosquitto-tier-a.sh</code> yourself if that hasn't been set up.
+          Normally this happens by itself, every week.
         </span>
       </div>
+    </div>
     </div>
   </details>
 
@@ -162,14 +159,16 @@
     <p style="font-size:.85rem;color:var(--clr-text-muted);margin:1rem 0 .75rem">
       Pair scoring apparatus, remote controls, and e-scoresheet apps with the CMS.
     </p>
-    <a href="/pairing.html"><button class="primary">Pair a device</button></a>
+    <div id="authenticator-warning" class="notice-bar" style="margin-bottom:.75rem"
+         x-show="status.authenticator && (!status.authenticator.online || status.authenticator.other)"
+         x-text="authenticatorWarning()"></div>
+    <a href="/authenticator/"><button class="primary">Pair a device</button></a>
   </details>
 
   <details class="card" open data-key="escoresheet">
   <summary><h2 style="display:inline;margin:0">Install e-scoresheet</h2></summary>
     <p style="font-size:.85rem;color:var(--clr-text-muted);margin:1rem 0 .75rem">
-      Once a device has been paired above, use this to get the QR code or link that
-      opens the e-scoresheet app on it, already signed in.
+      The QR code or link that opens the e-scoresheet app on a phone or tablet, to install it.
     </p>
     <a href="/install-escoresheet.html"><button class="primary">Install e-scoresheet</button></a>
   </details>
@@ -377,7 +376,6 @@ function app() {
   return {
     notice:         { text: '', error: false },
     status:         { connected: false, brokerUrl: '', pistes: [] },
-    crlRefreshing:  false,
     WIFI_COUNTRIES: WIFI_COUNTRIES,
     wifiForm:       { country: '', ssid: '', password: '', open: false },
     wifiNetworks:   [],
@@ -434,17 +432,10 @@ function app() {
       await this.loadStatus();
     },
 
-    async refreshCrl() {
-      this.crlRefreshing = true;
-      try {
-        const r = await fetch('/api/opp2/crl/refresh', { method: 'POST' });
-        const d = await r.json();
-        if (!r.ok) { this.showNotice(d.error || 'CRL refresh failed', true); return; }
-        this.showNotice('CRL refreshed and pushed to the broker');
-        await this.loadStatus();
-      } finally {
-        this.crlRefreshing = false;
-      }
+    authenticatorWarning() {
+      return this.status.authenticator?.other
+        ? '⚠ There is another authenticator on this broker. The pairing page says what to do.'
+        : '⚠ The authenticator does not answer. Paired devices keep working, but new ones can\'t be paired.';
     },
 
     async scanWifi() {

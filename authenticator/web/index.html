@@ -7,9 +7,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenPiste authenticator</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/style.css">
-  <script src="/app.js"></script>
-  <script defer src="/alpinejs.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script defer src="alpinejs.min.js"></script>
 </head>
 <body x-data="app()" x-cloak>
 <header>
@@ -17,8 +17,9 @@
   <template x-if="operator">
     <div class="controls" style="margin:0">
       <span x-text="operator"></span>
-      <button @click="passwordForm = { current: '', next: '', again: '', error: '' }">Change password</button>
-      <button id="logout" @click="logout()">Log out</button>
+      <a class="button" id="home" x-show="home" :href="home">Back</a>
+      <button x-show="!home" @click="passwordForm = { current: '', next: '', again: '', error: '' }">Change password</button>
+      <button id="logout" x-show="!home" @click="logout()">Log out</button>
     </div>
   </template>
 </header>
@@ -143,8 +144,7 @@
                 <button class="primary" id="assign" :disabled="busy || !pool?.free">Assign a credential</button>
                 <p class="muted" x-show="pool" x-text="`${pool?.free} available.`"></p>
                 <p class="muted" id="pool-low" x-show="pool && pool.free <= 2">
-                  To add more, on the machine with the broker, in Atlas's folder:
-                  <code>node scripts/top-up-credential-pool.js</code>, then <code>sudo openpiste-authenticator acl</code>
+                  To add more, run on the machine with the broker: <code x-text="commands.addCredentials"></code>
                 </p>
               </form>
             </template>
@@ -170,7 +170,7 @@
             </div>
             <div class="notice err" id="credential-revoked" x-show="credentialRevoked">
               Revoked here, but the broker still accepts it until you run, on its machine:
-              <code>sudo openpiste-authenticator acl</code>
+              <code x-text="commands.acl"></code>
             </div>
             <p class="muted" x-show="!visibleCredentials().length">No devices.</p>
             <table id="credential-list" x-show="visibleCredentials().length">

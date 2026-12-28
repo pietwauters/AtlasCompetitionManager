@@ -1,10 +1,9 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// What a CMS may ask of the authenticator, and nothing more: no access to the CA key,
-// no arbitrary signing. The same functions serve both modes: called directly when
-// embedded, or by name over the local socket (admin.js, client.js). All are async, and
-// take and return plain JSON values.
+// What the web page may ask of the authenticator, and nothing more: no access to the CA
+// key, no arbitrary signing. A CMS gets only a few of these (client.js). All are async,
+// and take and return plain JSON values.
 const Provisioning = require('./provisioning');
 const Pairing = require('./pairing');
 const Slots = require('./slots');

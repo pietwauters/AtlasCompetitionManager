@@ -68,7 +68,6 @@ public/opp2.html:#c8dff7
 public/opp2.html:#ccc
 public/opp2.html:#dce9fa
 public/opp2.html:#fff
-public/pairing.html:#fff
 public/people.html:#d6eaf8
 public/phase.html:#6b21a8
 public/phase.html:#b8d4ef
