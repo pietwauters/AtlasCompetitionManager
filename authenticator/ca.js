@@ -235,7 +235,7 @@ function crlNumberExtension(n) {
 }
 
 module.exports = {
-  TLS_DIR, CA_CERT, CRL_FILE,
+  TLS_DIR, CA_KEY, CA_CERT, CRL_FILE,
   verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
   recordRevocation, writeCrl, fingerprint,
 };

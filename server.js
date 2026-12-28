@@ -18,6 +18,7 @@ const OPP2        = require('./lib/opp2Client');
 const AuthenticatorLink = require('./lib/authenticatorLink');
 console.log(`[authenticator] mode: ${AuthenticatorLink.mode}`);
 if (AuthenticatorLink.embedded) AuthenticatorLink.embedded.CrlRenewal.start(); // the service does it itself
+else require('./services/backup').clearOldSecrets();
 const _brokerUrl = Settings.get('opp2_broker_url');
 if (_brokerUrl) {
   OPP2.connect(_brokerUrl)
@@ -92,6 +93,7 @@ app.use('/api/formats', require('./routes/formats'));
 app.use('/api/strips', writeOnly('director'), require('./routes/strips'));
 app.use('/api/opp2',     writeOnly('director'), require('./routes/opp2'));
 app.use('/api/settings', writeOnly('director'), require('./routes/settings'));
+app.use('/api/backup',   auth.require('admin'), require('./routes/backup'));
 app.use('/api/users',    auth.require('admin'), require('./routes/users'));
 app.use('/api/wifi',     auth.require('admin'), require('./routes/wifi'));
 app.use('/api/fie',    writeOnly('director'), require('./routes/fieImport'));
@@ -133,6 +135,7 @@ try {
     cert: fs.readFileSync(path.join(TLS_DIR, 'server.crt')),
   };
   https.createServer(httpsOptions, app).listen(HTTPS_PORT, () => {
+    app.locals.httpsPort = HTTPS_PORT;
     console.log(`Atlas Competition Manager — https://openpiste.local:${HTTPS_PORT}`);
   });
 } catch (err) {

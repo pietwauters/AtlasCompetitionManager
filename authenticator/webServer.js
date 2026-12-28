@@ -27,6 +27,7 @@ const COMMANDS = {
   acl: 'sudo openpiste-authenticator acl',
   addSlots: 'sudo openpiste-authenticator add-slots ROLE 20',
   addCredentials: 'sudo openpiste-authenticator add-credentials 10',
+  backup: 'sudo openpiste-authenticator backup',
 };
 
 const now = () => performance.now(); // not the clock, which can jump on a machine without RTC

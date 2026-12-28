@@ -1,0 +1,22 @@
+'use strict';
+const express = require('express');
+const Backup  = require('../services/backup');
+
+const router = express.Router();
+
+// Only over HTTPS: it holds personal data. The browser has the same login there.
+router.get('/', (req, res) => {
+  if (!req.secure) {
+    const port = req.app.locals.httpsPort;
+    if (!port) return res.status(409).json({ error: 'Atlas has no HTTPS here. On its machine, run: node scripts/backup-atlas.js' });
+    return res.redirect(`https://${req.hostname}:${port}/api/backup`);
+  }
+  res.set({
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': `attachment; filename="${Backup.fileName()}"`,
+    'Cache-Control': 'no-store',
+  });
+  return res.send(Backup.create());
+});
+
+module.exports = router;

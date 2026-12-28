@@ -543,13 +543,14 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
 - Service mode runs a copy: after changing `authenticator/`, `sudo openpiste-authenticator
   update` (`sudo update.sh` does it too).
 
-### Mid-competition failover bundle — complete, 2026-07-15
-`scripts/create-failover-bundle.sh`/`restore-failover-bundle.sh` — AES-256-encrypted 7z
-bundle of `data/atlas.db` + `data/tls/` (including the CA key) for a pre-provisioned
-standby server to take over without every device re-pairing. Verified with a full
-encrypted round trip against a real standby machine; two real bugs found and fixed
-(a stale-cert-path bug in the broker-cert installer, and a root-owned `.git` objects
-issue unrelated to the bundle itself but found while testing it).
+### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
+Two, both in Node only (a venue may have no internet to install a program):
+- **Atlas:** `services/backup.js` (admin page, `scripts/backup-atlas.js`,
+  `scripts/restore-atlas.sh`). Not encrypted, so it may never hold keys, sessions or device
+  passwords: a new table with secrets has to be cleared in `create()`.
+- **Authenticator:** `authenticator/backup.js`, `backupFile.js` (scrypt + AES-256-GCM),
+  `restore.js` (never loads `db.js`). `openpiste-authenticator restore` also makes new
+  certificates for Atlas and the broker, and skips ahead in the certificate numbers.
 
 ### Hostname provisioning — complete, 2026-07-15
 `scripts/set-hostname.sh`/`restore-hostname.sh` — sets/restores the `openpiste` hostname
