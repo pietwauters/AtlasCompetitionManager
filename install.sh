@@ -34,19 +34,7 @@ apt-get install -y \
   openssl \
   curl
 
-# Node.js: always install directly from NodeSource, never apt's own nodejs/npm
-# packages. Debian/Raspberry Pi OS split Node's whole ecosystem into dozens of
-# separate .deb packages — confirmed in practice on a Pi 4, `apt install nodejs
-# npm` pulled in node-babel7, node-istanbul, node-tape and more: a full
-# test/coverage/transpiler toolchain Atlas never uses, since it manages its own
-# dependencies via `npm ci` against package.json, not Debian's packaged copies.
-# That multiplies install time for zero benefit, especially on modest hardware.
-# NodeSource's own package is self-contained and skips all of it.
-if ! command -v node &>/dev/null || (( $(node -e "console.log(parseInt(process.versions.node.split('.')[0]))") < 18 )); then
-  echo "==> Installing Node.js 20.x via NodeSource"
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs
-fi
+bash "$APP_DIR/scripts/install-node.sh"
 
 echo "    node: $(node --version)"
 echo "    npm : $(npm --version)"
@@ -56,7 +44,7 @@ echo "    npm : $(npm --version)"
 # ---------------------------------------------------------------------------
 # better-sqlite3 ships prebuilt binaries for linux-arm64/x64 (its own install
 # script runs `prebuild-install || node-gyp rebuild`) — confirmed a prebuild
-# exists for Node 20's ABI (v115) on both arches, so a plain `npm ci` normally
+# exists for Node 24's ABI (v137) on both arches, so a plain `npm ci` normally
 # needs no compiler at all. build-essential/python3 (node-gyp's toolchain) are
 # therefore only installed on demand, if a prebuild wasn't available for this
 # exact platform/Node combination — not unconditionally on every install.
@@ -67,6 +55,13 @@ if ! sudo -u "$APP_USER" npm ci --omit=dev; then
   echo "    Installing build-essential + python3 so it can compile from source"
   apt-get install -y build-essential python3
   sudo -u "$APP_USER" npm ci --omit=dev
+fi
+
+# On an existing installation: the authenticator service has its own copy of the modules,
+# which has to match the Node version too.
+if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
+  echo "==> Updating the authenticator service"
+  bash "$APP_DIR/scripts/authenticator-ctl.sh" update
 fi
 
 # ---------------------------------------------------------------------------

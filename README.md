@@ -95,7 +95,7 @@ sudo bash install.sh
 ```
 
 `install.sh` will:
-- Install Node.js 20, npm, git, sqlite3, build tools (needed for `better-sqlite3`)
+- Install Node.js 24 and git (build tools only when `better-sqlite3` has no ready-made binary)
 - Run `npm ci` to install dependencies
 - Create the `data/` directory and initialise the database
 - Install PM2 and configure auto-start at boot via systemd

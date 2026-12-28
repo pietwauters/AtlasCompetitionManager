@@ -269,7 +269,7 @@ devices" option.
 - Name and home of the extracted repo, e.g. `OpenPiste/authenticator`.
 - ~~Which X.509 library~~: `@peculiar/x509` (MIT), unless the test on a real box
   fails; see step 2.
-- Node version: the library needs Node ≥ 20.19; move Atlas and the authenticator to
-  Node 22 or 24 (Node 20 is end of life since April 2026).
+- ~~Node version~~: Node 24 since 2026-12-28 (`scripts/install-node.sh`), supported until
+  April 2028. Node 20.19 still works, so a machine can be updated in any order.
 - Whether the authenticator's operator login should, later, accept an Atlas session
   (single sign-on), or stay fully separate. Separate is simpler and matches #67.

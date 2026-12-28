@@ -47,7 +47,7 @@ git clone <repo> && cd AtlasCompetitionManager
 sudo bash install.sh
 ```
 
-Installs system packages (git, avahi, openssl, curl), Node.js 20 via NodeSource,
+Installs system packages (git, avahi, openssl, curl), Node.js 24 via NodeSource,
 runs `npm ci` (build tools only if a prebuilt `better-sqlite3` binary isn't
 available for this platform), creates
 `data/`, runs DB migrations, creates `.env` with a random `SESSION_SECRET` (and replaces the

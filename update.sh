@@ -56,13 +56,19 @@ echo "==> Pulling latest code"
 if $IS_ROOT && [[ -d "$APP_DIR/.git" ]]; then
   chown -R "$APP_USER":"$APP_USER" "$APP_DIR/.git"
 fi
+BEFORE="$(git hash-object update.sh)"
 run_as_app_user git pull
+# This is still the old script: continue with the new one when it changed.
+if [[ -z "${ATLAS_UPDATE_RESTARTED:-}" && "$(git hash-object update.sh)" != "$BEFORE" ]]; then
+  echo "==> update.sh itself was updated, starting it again"
+  export ATLAS_UPDATE_RESTARTED=1
+  exec bash "$APP_DIR/update.sh"
+fi
 
 # ---------------------------------------------------------------------------
 # 1b. System packages (sudo only) — mirrors install.sh's package list so a box
 #     that's only ever run update.sh doesn't fall behind on new dependencies
-#     (e.g. avahi-daemon for mDNS). Never Debian's own nodejs/npm: they clash with
-#     the ones from NodeSource that install.sh installs.
+#     (e.g. avahi-daemon for mDNS). Node.js itself: scripts/install-node.sh.
 # ---------------------------------------------------------------------------
 if $IS_ROOT; then
   echo "==> Updating system packages"
@@ -72,6 +78,7 @@ if $IS_ROOT; then
     avahi-daemon \
     openssl \
     curl
+  bash "$APP_DIR/scripts/install-node.sh"
 fi
 
 # ---------------------------------------------------------------------------
