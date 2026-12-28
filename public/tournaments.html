@@ -54,7 +54,7 @@
               <td data-label="Gender" x-text="c.gender"></td>
               <td data-label="Age categories" x-text="c.age_cats||'—'"></td>
               <td data-label="Date" x-text="c.date||'—'"></td>
-              <td data-label="Tournament" x-text="c.tournament_name||'—'"></td>
+              <td data-label="Tournament" x-text="tournLabel(tournaments.find(t=>t.id===c.tournament_id))||c.tournament_name||'—'"></td>
               <td data-label="Fencers" x-text="c.competitor_count"></td>
               <td data-label="Status"><span class="badge" :class="compStage(c).cls" x-text="compStage(c).label"></span></td>
               <td data-label="">
@@ -84,7 +84,7 @@
             <select x-model="fieForm.tournamentId">
               <option value="">— Auto-create from XML —</option>
               <template x-for="t in tournaments" :key="t.id">
-                <option :value="t.id" x-text="t.name"></option>
+                <option :value="t.id" x-text="tournLabel(t)"></option>
               </template>
             </select>
           </label>
@@ -93,6 +93,7 @@
               x-text="fieImportLoading ? 'Importing…' : 'Import'"></button>
             <button @click="fieImportOpen=false">Cancel</button>
           </div>
+          <div class="full notice-bar notice-err" id="fie-import-error" x-show="fieImportError" x-text="fieImportError"></div>
           <div class="full" x-show="fieImportResult" style="background:var(--clr-success-bg);color:var(--clr-success-text);padding:.75rem 1rem;border-radius:5px;font-size:.9rem">
             <div>
               <strong x-text="(fieImportResult?.created||0)+' created, '+(fieImportResult?.updated||0)+' updated'"></strong>
@@ -119,7 +120,7 @@
         <label>Weapon * <select x-model="compForm.weapon"><option value="">—</option><option value="foil">Foil</option><option value="epee">Épée</option><option value="sabre">Sabre</option></select></label>
         <label>Gender * <select x-model="compForm.gender"><option value="">—</option><option value="M">Male</option><option value="F">Female</option><option value="X">Mixed / Open</option></select></label>
         <label>Date <input type="date" x-model="compForm.date"></label>
-        <label>Tournament (optional) <select x-model="compForm.tournament_id"><option value="">— Standalone —</option><template x-for="t in tournaments" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select></label>
+        <label>Tournament (optional) <select x-model="compForm.tournament_id"><option value="">— Standalone —</option><template x-for="t in tournaments" :key="t.id"><option :value="t.id" x-text="tournLabel(t)"></option></template></select></label>
         <label style="flex-direction:row;align-items:center;gap:.4rem;cursor:pointer">
           <input type="checkbox" x-model="compForm.is_team">
           Team competition
@@ -153,7 +154,7 @@
         <div style="border:1px solid var(--clr-border);border-radius:6px;margin-bottom:1rem;overflow:hidden">
           <!-- Tournament header -->
           <div style="background:var(--clr-th-bg);padding:.6rem 1rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
-            <strong x-text="t.name" style="font-size:1rem;flex:1"></strong>
+            <strong x-text="tournLabel(t)" style="font-size:1rem;flex:1"></strong>
             <span style="font-size:.82rem;color:var(--clr-text-muted)" x-show="t.city" x-text="t.city"></span>
             <span style="font-size:.82rem;color:var(--clr-text-muted)" x-show="t.date_start" x-text="formatDates(t)"></span>
             <span style="font-size:.82rem;color:var(--clr-text-muted)" x-show="t.level" x-text="t.level"></span>
@@ -214,7 +215,7 @@
 function app() {
   return {
     tab:'competitions', competitions:[], tournaments:[], ageCategories:[],
-    fieImportOpen:false, fieImportLoading:false, fieImportResult:null,
+    fieImportOpen:false, fieImportLoading:false, fieImportResult:null, fieImportError:'',
     fieForm:{ tournamentId:'', xmlText:'', fileName:'' },
 
     get tournamentGroups() {
@@ -250,9 +251,16 @@ function app() {
     async loadTourns() { this.tournaments = await fetch('/api/tournaments').then(r=>r.json()); },
     async loadAgeCats() { this.ageCategories = await fetch('/api/age-categories').then(r=>r.json()); },
 
+    // An imported one with its country and season: many World Cups have the same name.
+    tournLabel(t) {
+      if(!t) return '';
+      const from=[t.organizing_federation,t.fie_season].filter(Boolean).join(', ');
+      return from ? `${t.name} (${from})` : t.name;
+    },
+
     openFieImport() {
       this.fieForm={ tournamentId:'', xmlText:'', fileName:'' };
-      this.fieImportResult=null;
+      this.fieImportResult=null; this.fieImportError='';
       this.fieImportOpen=true;
       this.compFormOpen=false;
     },
@@ -266,14 +274,20 @@ function app() {
     },
     async submitFieImport() {
       if(!this.fieForm.xmlText){this.showNotice('Select an XML file first',true);return;}
-      this.fieImportLoading=true; this.fieImportResult=null;
+      this.fieImportLoading=true; this.fieImportResult=null; this.fieImportError='';
       const body={xml:this.fieForm.xmlText};
       if(this.fieForm.tournamentId) body.tournament_id=Number(this.fieForm.tournamentId);
-      const r=await fetch('/api/fie/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      this.fieImportLoading=false;
-      const data=await r.json();
-      if(!r.ok){this.showNotice(data.error||'Import failed',true);return;}
-      this.fieImportResult=data;
+      try {
+        const r=await fetch('/api/fie/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const data=await r.json().catch(()=>({}));
+        if(!r.ok) throw new Error(data.error||`HTTP ${r.status}`);
+        this.fieImportResult=data;
+      } catch(e) {
+        this.fieImportError='Import failed: '+e.message;
+        return;
+      } finally {
+        this.fieImportLoading=false;
+      }
       await Promise.all([this.loadComps(),this.loadTourns()]);
     },
 
