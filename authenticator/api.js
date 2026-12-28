@@ -10,6 +10,7 @@ const Pairing = require('./pairing');
 const Slots = require('./slots');
 const CrlRenewal = require('./crlRenewal');
 const Standby = require('./standby');
+const CA = require('./ca');
 
 function checkActive() {
   if (Standby.reason()) throw new Error(`Not possible now: ${Standby.reason()}`);
@@ -33,6 +34,10 @@ const api = {
   async closeReusedCode(ticketId) { return Provisioning.closeReusedCode(ticketId); },
   async slotStats() { return Slots.stats(); },
   async purgeRevokedCertificates() { return Provisioning.purgeRevokedCertificates(); },
+  // For the operator to compare with what a device shows. null: no CA yet.
+  async caFingerprint() {
+    try { return CA.fingerprint(); } catch { return null; }
+  },
   // Another authenticator on the same broker (presence.js). Only as a service.
   async presence() { return Standby.get(); },
   async takeOver() { require('./presence').takeOver(); return Standby.get(); },

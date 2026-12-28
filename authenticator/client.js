@@ -10,7 +10,7 @@ const TIMEOUT_MS = 30000; // pushing the CRL may restart the broker
 
 const METHODS = [
   'createTicket', 'listTickets', 'listCertificates', 'revokeCertificate', 'purgeRevokedCertificates',
-  'slotStats', 'listReusedCodes', 'closeReusedCode', 'presence', 'takeOver',
+  'slotStats', 'listReusedCodes', 'closeReusedCode', 'presence', 'takeOver', 'caFingerprint',
   'assignCredential', 'listCredentials', 'revealCredential', 'revokeCredential', 'purgeRevokedCredentials',
   'createPoolBatch', 'poolStats', 'crlStatus', 'pushCrl',
 ];
