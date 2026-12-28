@@ -11,6 +11,7 @@ const CrlRenewal = require('./crlRenewal');
 const Standby = require('./standby');
 const CA = require('./ca');
 const Config = require('./config');
+const Backup = require('./backup');
 
 function checkActive() {
   if (Standby.reason()) throw new Error(`Not possible now: ${Standby.reason()}`);
@@ -60,6 +61,8 @@ const api = {
     return Pairing.createPoolBatch(count);
   },
   async poolStats() { return Pairing.poolStats(); },
+  // The backup (backup.js), made on the command line
+  async backupStatus() { return Backup.status(); },
   // CRL
   async crlStatus() { return Provisioning.getCrlDeploymentStatus(); },
   async pushCrl() {

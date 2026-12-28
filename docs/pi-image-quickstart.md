@@ -148,9 +148,7 @@ itself is the thing to check first, not your hardware.
 prebuilt `better-sqlite3` binary first (confirmed one exists for linux-arm64 + Node 20)
 and only falls back to installing the compiler toolchain and rebuilding from source if
 that fails. `p7zip-full`, `sqlite3` (the CLI), and `lsof` are dropped entirely from the
-default install — they're only needed by the optional failover-bundle scripts or manual
-debugging, and those scripts/`docs/admin-manual.md` now tell you how to install them
-on demand if you need them.
+default install: they are only useful for debugging by hand.
 
 ### The Pi's clock is wrong, apt fails signature checks, everything crawls
 

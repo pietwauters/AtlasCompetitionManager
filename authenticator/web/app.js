@@ -26,7 +26,7 @@ function app() { // eslint-disable-line no-unused-vars
 
     presence: null,      // { mode, other }: another authenticator on the same broker
     reusedCodes: [],     // codes that came in again after they were used
-    crl: null, caFingerprint: '', slots: [],
+    backup: null, crl: null, caFingerprint: '', slots: [],
 
     role: 'apparatus', label: '',
     ticket: null, secondsLeft: 0, paired: '', problem: '',
@@ -113,7 +113,7 @@ function app() { // eslint-disable-line no-unused-vars
     async load(names) {
       const SOURCES = {
         presence: 'presence', reusedCodes: 'listReusedCodes', crl: 'crlStatus', caFingerprint: 'caFingerprint', slots: 'slotStats',
-        certificates: 'listCertificates', credentials: 'listCredentials', pool: 'poolStats',
+        certificates: 'listCertificates', credentials: 'listCredentials', pool: 'poolStats', backup: 'backupStatus',
       };
       await Promise.all((names || Object.keys(SOURCES)).map(async (name) => {
         try { this[name] = await this.call(SOURCES[name]); } catch { /* call() has shown it; keep what is on screen */ }
@@ -158,6 +158,15 @@ function app() { // eslint-disable-line no-unused-vars
         ? `On the same broker: ${who}. This one takes over by itself a minute after the other one is switched off. ` +
           'Only if that computer is gone and this message stays:'
         : `On the same broker: ${who}. Switch one of them off: they don't know each other's devices and revocations.`;
+    },
+
+    backupText() {
+      const b = this.backup;
+      if (!b?.changed) return '';
+      const n = b.changed === 1 ? '1 device was' : `${b.changed} devices were`;
+      return b.at
+        ? `${n} paired or revoked since the last backup (${new Date(b.at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}).`
+        : `There is no backup yet, and ${n} paired.`;
     },
 
     reusedText(r) {
@@ -221,7 +230,7 @@ function app() { // eslint-disable-line no-unused-vars
           return this.closeTicket();
         }
         if (state?.redeemed_at) {
-          await this.load(['certificates', 'slots']);
+          await this.load(['certificates', 'slots', 'backup']);
           const cert = this.certificates.find((c) => !known.has(c.id) && c.role === ticket.role);
           if (!cert && usedFor < 5) return again(usedFor + 1); // it is signed just after the code is used up
           if (cert) { this.paired = cert.device_label || cert.device_id; this.label = ''; }
@@ -263,7 +272,7 @@ function app() { // eslint-disable-line no-unused-vars
       try {
         const cred = await this.call('assignCredential', this.credentialLabel.trim());
         if (cred) { this.credentialLabel = ''; await this.show(cred); }
-        await this.load(['credentials', 'pool']);
+        await this.load(['credentials', 'pool', 'backup']);
       } catch (e) {
         this.serviceError = e.message;
       }

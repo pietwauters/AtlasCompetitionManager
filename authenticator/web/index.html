@@ -69,6 +69,12 @@
         <button @click="renewCrl()" :disabled="busy">Renew it now</button>
       </div>
 
+      <div class="notice info" id="backup-reminder" x-show="backupText()">
+        <p x-text="backupText()"></p>
+        <p>Without a new backup, another computer can't take over correctly if this one fails. On the machine
+          with the broker, run: <code x-text="commands.backup"></code></p>
+      </div>
+
       <!-- ── Devices with a certificate ── -->
       <section id="certificates">
         <h1>Devices with a certificate</h1>

@@ -61,7 +61,7 @@ run_as_app_user git pull
 # ---------------------------------------------------------------------------
 # 1b. System packages (sudo only) — mirrors install.sh's package list so a box
 #     that's only ever run update.sh doesn't fall behind on new dependencies
-#     (e.g. p7zip-full for the failover bundle, avahi-daemon for mDNS).
+#     (e.g. avahi-daemon for mDNS).
 # ---------------------------------------------------------------------------
 if $IS_ROOT; then
   echo "==> Updating system packages"
@@ -73,7 +73,6 @@ if $IS_ROOT; then
     sqlite3 \
     build-essential \
     python3 \
-    p7zip-full \
     avahi-daemon \
     openssl \
     curl \

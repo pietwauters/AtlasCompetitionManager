@@ -16,6 +16,11 @@
 #                                             folder (after git pull) and restart it
 #   sudo openpiste-authenticator password     set the password of its web page,
 #                                             https://openpiste.local:3444
+#   sudo openpiste-authenticator backup [file]
+#                                             an encrypted backup of the CA, the paired
+#                                             devices and the page's password
+#   sudo openpiste-authenticator restore <file>
+#                                             put it back, here or on another machine
 #   sudo openpiste-authenticator issue-cms    new broker certificate for Atlas
 #   sudo openpiste-authenticator server-cert  new server certificate, same CA; restarts
 #                                             the broker
@@ -33,6 +38,7 @@ if [[ ! -f "$ENV_FILE" ]]; then echo "Missing $ENV_FILE: is the service installe
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 ATLAS_USER="$(stat -c %U "$ATLAS_DIR/server.js")"
+CALLER_DIR="$PWD"
 cd / # the caller's folder may be closed to the authenticator's user
 
 as_auth() {
@@ -51,6 +57,45 @@ push_acl() {
   as_auth broker-files "$OUT"
   "$APP/scripts/push-broker-files.sh" "$OUT"
   as_auth broker-files-installed "$OUT"
+}
+
+# These two take a folder, or make one.
+issue_cms() {
+  if [[ -z "${1:-}" ]]; then make_out; fi
+  as_auth issue-cms "$OUT"
+  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/software-client.key" "$ATLAS_DIR/data/tls/software-client.key"
+  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/software-client.crt" "$ATLAS_DIR/data/tls/software-client.crt"
+}
+
+server_cert() {
+  if [[ -z "${1:-}" ]]; then make_out; fi
+  CA_DIR="$DATA/tls" TLS_DIR="$OUT" bash "$ATLAS_DIR/scripts/generate-tls-cert.sh" >/dev/null
+  chown "$AUTH_USER" "$DATA"/tls/ca.srl 2>/dev/null || true
+  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/server.key" "$ATLAS_DIR/data/tls/server.key"
+  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/server.crt" "$ATLAS_DIR/data/tls/server.crt"
+  bash "$ATLAS_DIR/scripts/install-broker-cert.sh"
+}
+
+confirm() {
+  local answer
+  read -rp "Continue? [y/N] " answer
+  if [[ "$answer" != [yY] ]]; then echo "Nothing changed."; exit 1; fi
+}
+
+# Devices find this machine by its name. When another one has it, avahi adds a number, and
+# keeps that after the other one has gone; starting it again makes it try the name itself.
+claim_name() {
+  local want got
+  if ! systemctl is-active --quiet avahi-daemon; then return 0; fi
+  want="$(hostname -s).local"
+  systemctl restart avahi-daemon
+  sleep 4
+  got="$(busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostNameFqdn | cut -d'"' -f2)" || return 0
+  if [[ "$got" != "$want" ]]; then
+    echo "Another machine in this network is called $want: probably the one you are replacing." >&2
+    echo "Switch it off first. If it is this same machine, with cable and WiFi both on, you can continue." >&2
+    confirm
+  fi
 }
 
 install_code() {
@@ -103,32 +148,63 @@ case "${1:-}" in
     push_acl
     ;;
   password)
-    read -rsp "New password (at least 10 characters): " NEW; echo
-    read -rsp "Once more: " AGAIN; echo
-    if [[ "$NEW" != "$AGAIN" ]]; then echo "Not the same. Nothing changed." >&2; exit 1; fi
-    printf '%s' "$NEW" | as_auth set-password
+    as_auth set-password
     ;;
   issue-cms)
-    make_out
-    as_auth issue-cms "$OUT"
-    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/software-client.key" "$ATLAS_DIR/data/tls/software-client.key"
-    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/software-client.crt" "$ATLAS_DIR/data/tls/software-client.crt"
+    issue_cms
     echo "Restart Atlas to use it, then run: sudo openpiste-authenticator acl && sudo openpiste-authenticator crl"
     ;;
   server-cert)
-    make_out
-    CA_DIR="$DATA/tls" TLS_DIR="$OUT" bash "$ATLAS_DIR/scripts/generate-tls-cert.sh" >/dev/null
-    chown "$AUTH_USER" "$DATA"/tls/ca.srl 2>/dev/null || true
-    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/server.key" "$ATLAS_DIR/data/tls/server.key"
-    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/server.crt" "$ATLAS_DIR/data/tls/server.crt"
-    bash "$ATLAS_DIR/scripts/install-broker-cert.sh"
+    server_cert
     echo "Restart Atlas to use the new certificate for HTTPS."
+    ;;
+  backup)
+    cd "$CALLER_DIR"
+    FILE="$(realpath "${2:-authenticator-$(date +%Y%m%d-%H%M).backup}")"
+    if [[ -e "$FILE" ]]; then echo "$FILE already exists." >&2; exit 1; fi
+    cd /
+    (umask 077; : > "$FILE")
+    if ! as_auth backup - > "$FILE"; then rm -f "$FILE"; exit 1; fi
+    sync "$FILE"
+    if [[ -n "${SUDO_USER:-}" ]]; then chown "$SUDO_USER" "$FILE" 2>/dev/null || true; fi # not on a FAT stick
+    echo "$FILE"
+    ;;
+  restore)
+    cd "$CALLER_DIR"
+    if [[ ! -f "${2:-}" ]]; then echo "Usage: sudo openpiste-authenticator restore <file>" >&2; exit 2; fi
+    FILE="$(realpath "$2")"
+    cd /
+    echo "This replaces the CA, the paired devices and the page's password on this machine."
+    confirm
+    claim_name
+    make_out
+    install -o "$AUTH_USER" -g "$AUTH_USER" -m 600 "$FILE" "$OUT/backup"
+    systemctl stop "$UNIT"
+    if ! as_auth restore "$OUT/backup"; then systemctl start "$UNIT"; echo "Nothing changed." >&2; exit 1; fi
+    trap 'rm -rf "$OUT"; echo "NOT FINISHED, see above. Fix the cause and run the same command again." >&2' EXIT
+    WORK="$OUT"
+    echo "==> New certificates for Atlas and the broker, from the restored CA"
+    install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$DATA/tls/ca.crt" "$ATLAS_DIR/data/tls/ca.crt"
+    issue_cms "$WORK"
+    server_cert "$WORK"
+    echo "==> Access rules and revocation list"
+    as_auth broker-files "$WORK"
+    "$APP/scripts/push-broker-files.sh" "$WORK"
+    as_auth broker-files-installed "$WORK"
+    as_auth refresh-crl
+    "$APP/scripts/push-tier-a-crl.sh"
+    systemctl start "$UNIT"
+    sudo -u "$ATLAS_USER" -H pm2 restart atlas >/dev/null || echo "Restart Atlas yourself."
+    rm -rf "$WORK"
+    trap - EXIT
+    echo "Done. Atlas's own data has its own backup: sudo bash scripts/restore-atlas.sh <file>"
+    echo "Never switch on the other machine again in this network."
     ;;
   status)
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,27s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

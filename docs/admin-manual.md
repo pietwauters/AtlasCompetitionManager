@@ -29,13 +29,12 @@ unless stated otherwise.
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
 | Make the authenticator its own service (`--revert` to go back) | `sudo bash scripts/install-authenticator-service.sh` | yes |
 | With that service: push ACL, renew CRL, update its code | `sudo openpiste-authenticator acl`, `crl`, `update` | yes |
-| Bundle everything a standby server needs | `./scripts/create-failover-bundle.sh` | no |
-| Take over on a standby server | `./scripts/restore-failover-bundle.sh <bundle>` | no* |
+| Back up the competition (or the button on the admin page) | `node scripts/backup-atlas.js [file]` | no |
+| Restore it | `sudo bash scripts/restore-atlas.sh <file>` | yes |
+| Back up the CA and the paired devices | `sudo openpiste-authenticator backup [file]` | yes |
+| Restore them, here or on another machine | `sudo openpiste-authenticator restore <file>` | yes |
 
-\* `restore-failover-bundle.sh` itself needs no sudo, but if Mosquitto is on the same
-host it shells out to `install-broker-cert.sh`/`sync-mosquitto-*.sh`, which do. When the
-authenticator runs as its own service, both failover scripts need `sudo`.
-`set-hostname.sh`/`restore-hostname.sh`/`provision-broker.sh` are the same shape — the
+\* `set-hostname.sh`/`restore-hostname.sh`/`provision-broker.sh` are the same shape — the
 script itself runs unprivileged, but `sudo` is invoked internally for the specific
 commands that actually need it.
 
@@ -358,64 +357,50 @@ grant" gotcha as §5.2):
 4. `./scripts/sync-mosquitto-tier-a.sh` — only needed if listener 8883 doesn't already
    require a client certificate (i.e. no Tier A device has ever been paired here yet).
 
-## 6. Database: backup, mid-competition failover, and reset
+## 6. Backup, taking over on another machine, and reset
 
-The database is a single file: `data/atlas.db` (plus `-wal`/`-shm` sidecar files while
-the server is running). For a routine ad-hoc snapshot, no script is needed — back it up
-like any SQLite file:
+There are two backups. Both are made while everything keeps running, and need no internet and
+no extra programs.
 
-```bash
-# Safe to copy while the server is running (WAL mode) — quick outage-free snapshot:
-sqlite3 data/atlas.db ".backup data/atlas-backup-$(date +%F).db"
-```
+| | Atlas | Authenticator |
+|---|---|---|
+| Holds | competitions, people, users with their PINs | the CA key, paired devices, their passwords, the pairing page's password |
+| When | regularly during a competition | after pairing or revoking devices |
+| Make | "Download a backup" on the admin page, or `node scripts/backup-atlas.js` | `sudo openpiste-authenticator backup` |
+| Protection | none: it holds personal data, so delete it afterwards | a password you choose; without it the file is useless |
 
-`sqlite3` (the CLI) isn't installed by default since 2026-09-03 — `install.sh` no
-longer needs it (better-sqlite3, the npm package Atlas actually uses, is unrelated
-to the CLI binary). Install it once if you want ad-hoc access: `sudo apt-get install
--y sqlite3`. `create-failover-bundle.sh` below checks for it itself and tells you
-the same thing if it's missing.
+The Atlas backup is only downloaded over HTTPS, by an admin. The pairing page reminds you when
+devices were paired or revoked since the last authenticator backup. That matters: **after
+restoring an older backup, a device that was revoked later is accepted again,** and a device
+that was paired later works but isn't in the list.
 
-### 6.1 Mid-competition failover to a standby server
+A restore keeps what was there before, and says where. It refuses a damaged file, and a backup
+from a newer version than the one installed. Delete the kept data when all is well: the
+authenticator's also holds a CA key.
 
-If the primary server fails during a live competition and you need a pre-provisioned
-standby to take over quickly, a plain DB backup isn't enough on its own — the standby
-also needs `data/tls/` (the CA and every issued certificate) so already-paired devices
-keep trusting it without re-pairing every apparatus and e-scoresheet mid-event.
+### 6.1 Taking over on another machine
 
-**On the primary** (or its most recent backup, if the primary is already dead):
+Prepare the second machine beforehand (`docs/pi-image-quickstart.md`), with the same version,
+and leave it switched off. When the first one fails:
 
-```bash
-./scripts/create-failover-bundle.sh [output-path.7z]
-```
+1. **Switch the first one off.** Devices find the server by its name, `openpiste.local`, and two
+   machines can't both have it.
+2. Start the second one, and in Atlas's folder there:
+   ```bash
+   sudo openpiste-authenticator restore <authenticator file>
+   sudo bash scripts/restore-atlas.sh <atlas file>
+   ```
+3. Scoring devices and e-scoresheets reconnect by themselves, without pairing again.
+4. Log in with a user of the first machine. What was entered after the last Atlas backup has to
+   be entered again.
 
-No sudo. Prompts for a password twice — the archive is AES-256 encrypted (including
-filenames) because it contains the CA private key; treat the resulting `.7z` file with
-the same care as a key itself (no email, no unencrypted USB, delete it once the standby
-has it and you've confirmed the restore worked). Bundles a live, consistent DB snapshot
-(`sqlite3 .backup`, safe without stopping the server) plus all of `data/tls/`. Get the
-file onto the standby however is practical in the moment (scp, USB).
+**Never switch the first one on again in this network.** To go back to it later: make both
+backups on the second one, switch that off, and restore them on the first.
 
-**On the standby** (must already be fully provisioned — Atlas, Node, and Mosquitto
-already installed with the same listener layout; there's no time for a from-scratch
-`install.sh` during a live failover):
-
-```bash
-./scripts/restore-failover-bundle.sh <bundle.7z>
-```
-
-No sudo itself, but shells out to sudo-gated scripts if Mosquitto is on this same host.
-Prompts for the archive password, shows the bundle's manifest (created-at/source
-host/git commit) so you can confirm it's the one you think it is, then asks for
-explicit confirmation before overwriting anything. Backs up the standby's *own* current
-`data/atlas.db`/`data/tls/` first (as `.bak-<timestamp>`, so you can put them back if
-something looks wrong), installs the restored files, re-pushes broker trust/ACL/CRL
-from them if Mosquitto is local, and restarts Atlas.
-
-Not handled by either script: getting devices to actually find the standby. If it
-answers to the same `openpiste.local` mDNS name the primary used, already-paired
-devices should reconnect on their own once the primary drops off the network; if the
-standby has a different network identity, that's a networking step outside Atlas's own
-scripts.
+Without the authenticator as a service, the commands are
+`node authenticator/cli.js backup <file>` and, with Atlas stopped, `node authenticator/cli.js
+restore <file>`, which says what to run next. Files made by the old `create-failover-bundle.sh`
+can only be restored with a version from before 2026-12-28.
 
 ### 6.2 Full wipe
 
