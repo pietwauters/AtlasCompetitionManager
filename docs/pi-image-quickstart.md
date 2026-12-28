@@ -148,7 +148,7 @@ itself is the thing to check first, not your hardware.
 
 `install.sh`'s package list was also trimmed (2026-09-03): `build-essential`/`python3`
 (node-gyp's compile toolchain) are no longer installed upfront — `npm ci` tries a
-prebuilt `better-sqlite3` binary first (confirmed one exists for linux-arm64 + Node 20)
+prebuilt `better-sqlite3` binary first (confirmed one exists for linux-arm64 + Node 24)
 and only falls back to installing the compiler toolchain and rebuilding from source if
 that fails. `p7zip-full`, `sqlite3` (the CLI), and `lsof` are dropped entirely from the
 default install: they are only useful for debugging by hand.
