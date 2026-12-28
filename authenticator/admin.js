@@ -15,18 +15,23 @@ function reply(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function handle(req, res) {
-  const method = req.url.slice(1);
-  if (req.method !== 'POST' || !Object.hasOwn(api, method)) return reply(res, 404, { error: 'Unknown method' });
+// null: too large or not JSON.
+async function readJson(req) {
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > MAX_BODY) return reply(res, 413, { error: 'Request too large' });
+    if (raw.length > MAX_BODY) return null;
   }
-  let args;
-  try { args = JSON.parse(raw || '[]'); } catch { args = null; }
+  try { return JSON.parse(raw || '[]'); } catch { return null; }
+}
+
+// operator: who is logged in on the web page; the CMS passes its operator's name itself.
+async function call(method, req, res, operator) {
+  if (req.method !== 'POST' || !Object.hasOwn(api, method)) return reply(res, 404, { error: 'Unknown method' });
+  const args = await readJson(req);
   const isPlain = (a) => a === null || ['string', 'number', 'boolean'].includes(typeof a);
   if (!Array.isArray(args) || !args.every(isPlain)) return reply(res, 400, { error: 'Expected a JSON array of plain values' });
+  if (operator && method === 'createTicket') args[2] = operator;
   try {
     const result = await api[method](...args.map((a) => (a === null ? undefined : a)));
     reply(res, 200, { result: result === undefined ? null : result });
@@ -40,7 +45,7 @@ function listen(socketPath) {
   const isPipe = socketPath.startsWith('\\\\');
   if (!isPipe) fs.rmSync(socketPath, { force: true }); // left behind by a crash
   const server = http.createServer((req, res) => {
-    handle(req, res).catch(() => res.destroy());
+    call(req.url.slice(1), req, res).catch(() => res.destroy());
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -51,4 +56,4 @@ function listen(socketPath) {
   });
 }
 
-module.exports = { listen };
+module.exports = { listen, call, readJson, reply };

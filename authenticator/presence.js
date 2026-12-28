@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const mqtt   = require('mqtt');
 const db     = require('./db');
 const CA     = require('./ca');
+const Identity = require('./identity');
 const Standby = require('./standby');
 const { version } = require('./package.json');
 
@@ -146,7 +147,7 @@ function activate() {
   const c = connect({ topic: TOPIC, payload: OFFLINE, qos: 1, retain: true });
   c.on('connect', () => {
     announced = false;
-    console.log(`[authenticator] connected to ${opts.url}`);
+    console.log(`[authenticator] connected to ${opts.url} as ${Identity.CN}`); // the installer looks for this line
     c.subscribe([TOPIC, ...opts.topics], { qos: 1 }, (err) => {
       if (err) console.error('[authenticator] cannot subscribe to provisioning requests:', err.message);
       announce();

@@ -198,7 +198,8 @@ check "Atlas's user cannot read the CA key" bash -c "! sudo -u '$ATLAS_USER' cat
 check "another user cannot reach the authenticator" bash -c "$(declare -f sock); ! sudo -u nobody bash -c \"\$(declare -f sock); sock\""
 trap - ERR
 if [[ $ok == 1 ]]; then
-  echo "Done. After pairing a device: sudo openpiste-authenticator acl"
+  echo "Done. Set the password of its page, https://openpiste.local:3444, with:"
+  echo "  sudo openpiste-authenticator password"
 else
   echo "Something is not right. Look at: journalctl -u openpiste-authenticator -n 50" >&2
   exit 1
