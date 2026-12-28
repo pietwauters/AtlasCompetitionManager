@@ -53,6 +53,11 @@
     <strong>Pairing is not available:</strong> <span x-text="serviceError"></span>
   </div>
 
+  <div class="notice-bar notice-err" id="other-authenticator" x-show="presence?.other" x-cloak style="margin-bottom:1rem">
+    <p style="margin:0 0 .5rem"><strong x-text="otherTitle()"></strong> <span x-text="otherText()"></span></p>
+    <button x-show="presence?.mode === 'standby'" @click="takeOver()">Use this authenticator</button>
+  </div>
+
   <template x-for="r in reusedCodes" :key="r.id">
     <div class="notice-bar notice-err reused-code" style="margin-bottom:1rem">
       <p style="margin:0 0 .5rem"><strong>A pairing code was used twice.</strong> <span x-text="reusedText(r)"></span></p>
@@ -305,6 +310,7 @@ function app() {
     tierAPaired: null,   // { name } of the device that used the last ticket
     slots: null,         // per role: { role, total, installed, free, resting }
     revokeResult: null,  // { ok, text }
+    presence: null,      // { mode, other }: another authenticator on the same broker
     reusedCodes: [],     // codes that came in again after they were used
     tierAProblem: '',
     revoking: null,
@@ -322,9 +328,40 @@ function app() {
     },
 
     async init() {
-      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots(), this.loadReused()]);
+      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots(), this.loadWarnings()]);
       // The second request may come long after the page said "Paired".
-      setInterval(() => { if (!document.hidden) this.loadReused(); }, 5000);
+      setInterval(() => { if (!document.hidden) this.loadWarnings(); }, 5000);
+    },
+
+    async loadWarnings() {
+      await Promise.all([this.loadReused(), this.loadPresence()]);
+    },
+
+    async loadPresence() {
+      const res = await fetch('/api/pairing/presence').catch(() => null);
+      if (res?.ok) this.presence = await res.json();
+    },
+
+    otherTitle() {
+      return this.presence?.mode === 'standby'
+        ? 'Pairing is switched off here: another authenticator is active.'
+        : 'Two authenticators are active.';
+    },
+
+    otherText() {
+      const o = this.presence?.other;
+      if (!o) return '';
+      const who = `${o.software || 'An unnamed one'}${o.swVersion ? ' ' + o.swVersion : ''}, ` +
+        (o.sameCa ? 'a copy of this one (same CA)' : 'with another CA');
+      return this.presence.mode === 'standby'
+        ? `On the same broker: ${who}. This one takes over by itself a minute after the other one is switched off. ` +
+          'Only if that computer is gone and this message stays:'
+        : `On the same broker: ${who}. Switch one of them off: they don't know each other's devices and revocations.`;
+    },
+
+    async takeOver() {
+      await fetch('/api/pairing/take-over', { method: 'POST' });
+      await this.loadPresence();
     },
 
     async loadReused() {

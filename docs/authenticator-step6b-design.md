@@ -1,6 +1,6 @@
 # Authenticator step 6b: slots, `connection` message, fingerprint (design draft)
 
-*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28. The alert on a used code (4) passed it too, the same day; the rest is not built. Part of `docs/authenticator-split-plan.md`, step 6.
+*Draft of 2026-12-27. Part 1 (slots) is built and passed the Pi test with a real box on 2026-12-28. The alert on a used code (4) passed it too, the same day. The `connection` message (2) is built, not yet tested on the Pi; the fingerprint (3) is not built. Part of `docs/authenticator-split-plan.md`, step 6.
 Spec references mean https://github.com/OpenPiste/protocols, `docs/deployment.md`.*
 
 ## Goal
@@ -84,15 +84,19 @@ retained message:
 | Found | Meaning | Action |
 |---|---|---|
 | nothing, or `online: false` | normal | start |
-| `online: true`, identical to the last one this installation sent | leftover of a power cut | start |
+| `online: true`, identical to the last one this installation sent | leftover of a power cut, or a fresh copy of one that is running | publish `online: false` and wait 3 s; a running one corrects it at once: then wait, otherwise start |
 | `online: true`, anything else | another one is running, for example a restored failover copy | don't answer requests or push the CRL; warn on the pairing page |
 
-- "Identical" compares the whole message; its `seq` continues from the database, so a copy
-  that has run on its own soon differs.
-- It takes over by itself once the other one reports `online: false`. A button "Use this
+- An active authenticator that sees `online: false` publishes its `online: true` again. That
+  answers the question above, and repairs the Last Will of a second one that stops.
+- It reads the message on a connection **without** a Last Will, and connects again with one when
+  it becomes active. Otherwise a waiting one that is switched off reports the active one offline.
+- It takes over by itself once the other one has been `online: false` for a minute, so not during
+  an update. A button "Use this
   authenticator" is there for a leftover message of a computer that is gone.
 - When another one announces itself while this one is running, this one goes on and warns.
-- Limit: this only sees authenticators on the same broker. Two brokers on one network is what
+- Limit: this only sees authenticators on the same broker. A restored failover copy normally
+  uses the broker on its own machine, so it is **not** seen. Two brokers on one network is what
   the check on the broker's address in Atlas is for.
 
 ## 3. The CA fingerprint (§8)

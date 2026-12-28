@@ -11,19 +11,22 @@ if (!Config.IS_SERVICE) {
   process.exit(1);
 }
 const fs    = require('fs');
-const mqtt  = require('mqtt');
 const CA    = require('./ca');
 const Admin = require('./admin');
 const Identity = require('./identity');
+const Presence = require('./presence');
 const CrlRenewal = require('./crlRenewal');
 const { REQUEST_TOPIC, handleProvisionRequest } = require('./mqttProvisioning');
 
-let client = null;
+// Long enough to find another active authenticator first, which would then renew the CRL.
+// Not longer: with an expired CRL at the broker this one can't connect until it renews it.
+const CRL_DELAY_MS = 10000;
+
 let seq = 0;
 
 // QoS 1, not retained (OpenPiste/protocols docs/deployment.md §8).
 function publishResponse(topic, body) {
-  client.publish(topic, JSON.stringify({ protocol: 'OPP2', version: '1.0', seq: ++seq, ts: Date.now(), ...body }), { qos: 1 });
+  Presence.publish(topic, JSON.stringify({ protocol: 'OPP2', version: '1.0', seq: ++seq, ts: Date.now(), ...body }));
 }
 
 async function main() {
@@ -31,27 +34,18 @@ async function main() {
   const socket = await Admin.listen(Config.SOCKET);
   console.log(`[authenticator] admin socket ${Config.SOCKET}`);
 
-  client = mqtt.connect(Config.BROKER_URL, {
-    clientId: `openpiste-authenticator-${process.pid}`,
-    key, cert, ca: fs.readFileSync(CA.CA_CERT), rejectUnauthorized: true, reconnectPeriod: 5000,
+  Presence.start({
+    url: Config.BROKER_URL,
+    tls: { key, cert, ca: fs.readFileSync(CA.CA_CERT) },
+    topics: [REQUEST_TOPIC],
+    onMessage: (topic, message) => { if (topic === REQUEST_TOPIC) handleProvisionRequest(message, publishResponse); },
   });
-  client.on('connect', () => {
-    console.log(`[authenticator] connected to ${Config.BROKER_URL} as ${Identity.CN}`);
-    client.subscribe(REQUEST_TOPIC, { qos: 1 }, (err) => {
-      if (err) console.error('[authenticator] cannot subscribe to provisioning requests:', err.message);
-    });
-  });
-  client.on('message', (topic, message) => {
-    if (topic === REQUEST_TOPIC) handleProvisionRequest(message, publishResponse);
-  });
-  client.on('error', (e) => console.error('[authenticator] MQTT error:', e.message));
-  client.on('offline', () => console.warn('[authenticator] broker not reachable, retrying'));
 
-  CrlRenewal.start();
+  setTimeout(() => CrlRenewal.start(), CRL_DELAY_MS);
 
   const stop = () => {
     socket.close();
-    client.end(false, {}, () => process.exit(0));
+    Presence.stop().then(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on('SIGTERM', stop);

@@ -6,6 +6,7 @@
 // Started explicitly by the process that hosts the authenticator, never by requiring it:
 // the command line tools load the same modules.
 const Provisioning = require('./provisioning');
+const Standby = require('./standby');
 
 const CHECK_MS = 60 * 60 * 1000; // so a failed renewal is tried again within the hour
 const RENEW_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -22,6 +23,7 @@ async function pushNow() {
 }
 
 async function renew(force) {
+  if (Standby.reason()) { lastError = Standby.reason(); return; } // so it is renewed after taking over
   const status = Provisioning.getCrlDeploymentStatus();
   if (!status) return; // no CRL at the broker yet, or no broker here: installing does that
   const age = Date.now() - Date.parse(status.lastSyncedAt);

@@ -239,6 +239,11 @@ else may have known it. `/pairing.html` then shows both devices. If your own dev
 one refused, revoke the other one and pair yours with a new code. If the right device was
 paired, close the message with the button next to it.
 
+**A second authenticator** on the same broker: the one that starts last only waits, and
+`/pairing.html` says so. It takes over a minute after the other one is switched off. If that
+computer is gone but its message stays, use the button "Use this authenticator". A restored
+standby server has its own broker, so it is not noticed: never leave both switched on.
+
 **Clearing old revoked entries from the list** (cosmetic only — `/pairing.html`
 showing clutter): the "Clear revoked" button in either Tier A's or Tier B's list.
 Removes them from Atlas's own display; does not touch broker state or the CRL, since a

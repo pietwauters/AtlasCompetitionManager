@@ -113,6 +113,15 @@ router.get('/tier-a/slots', wrap(async (req, res) => {
   res.json(await Authenticator.slotStats());
 }));
 
+// Another authenticator on the same broker.
+router.get('/presence', wrap(async (req, res) => {
+  res.json(await Authenticator.presence());
+}));
+
+router.post('/take-over', wrap(async (req, res) => {
+  res.json(await Authenticator.takeOver());
+}));
+
 // A code that was used a second time: someone else knew it.
 router.get('/tier-a/reused-codes', wrap(async (req, res) => {
   res.json(await Authenticator.listReusedCodes());
