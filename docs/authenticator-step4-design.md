@@ -1,6 +1,6 @@
 # Authenticator step 4: its own page and login
 
-*Draft of 2026-12-28, approved by Piet the same day. 4a is built and passed the Pi test on 2026-12-28; 4b is built, not yet tested on the Pi. Part of `docs/authenticator-split-plan.md`.*
+*Draft of 2026-12-28, approved by Piet the same day. 4a is built and passed the Pi test on 2026-12-28; 4b too, the same day. Part of `docs/authenticator-split-plan.md`.*
 
 ## Goal
 
