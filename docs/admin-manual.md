@@ -8,6 +8,10 @@ section links to; this doc only covers the *how*.
 All commands below assume you're in the repo root (`cd /path/to/AtlasCompetitionManager`)
 unless stated otherwise.
 
+Why there are certificates, a CA and so many users is explained, without assuming any knowledge of
+security, in [Security explained](../authenticator/docs/security-explained.md) and
+[The parts and how they fit together](../authenticator/docs/security-components.md).
+
 ## Quick reference
 
 | Task | Command | Sudo? |

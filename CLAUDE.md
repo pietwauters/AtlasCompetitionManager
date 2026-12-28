@@ -506,6 +506,9 @@ The CA, pairing, the Tier B credential pool, the CRL and the setup of the broker
 - Its scripts are in `authenticator/scripts/`. Atlas's `scripts/generate-tls-cert.sh`,
   `install-broker-cert.sh`, `provision-broker.sh` and `push-tier-a-crl.sh` only call those with
   Atlas's folders. Embedded command line: `node scripts/authenticator-cli.js`.
+- Explained for people without a security background: `authenticator/docs/security-explained.md`
+  (ideas) and `security-components.md` (services, users, files, Mosquitto). Keep both, and their list
+  of open points, true when the behaviour changes.
 - Its own tests: `cd authenticator && npm ci && npm test` (real Mosquitto, no root).
 - Atlas's other rules still apply; `scripts/check-architecture.sh` checks it too.
 

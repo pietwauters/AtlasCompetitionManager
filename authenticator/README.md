@@ -8,6 +8,9 @@ in [OpenPiste/protocols](https://github.com/OpenPiste/protocols), `docs/deployme
 It works with any competition software (CMS) that speaks OPP2. The operator uses its own web page,
 `https://openpiste.local:3444`.
 
+New to certificates and keys? Start with [Security explained](docs/security-explained.md); what runs
+where, with which users and files, is in [The parts](docs/security-components.md).
+
 **Requirements:** Linux with systemd, on the same machine as Mosquitto 2.0 or later; Node.js 20.19
 or later (22 or 24 recommended); `openssl`, `python3`, `curl`. The machine must be called
 `openpiste`: devices look for `openpiste.local`.
