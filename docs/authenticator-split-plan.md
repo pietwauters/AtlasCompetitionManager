@@ -257,7 +257,7 @@ Each step leaves a working system and is tested on the Pi before the next one.
    the dynamic-security plugin when it is loaded (`deleteClient`, never
    `disableClient`), otherwise warn the operator that the revocation waits for the
    next restart (see Gaps).
-8. **Move to its own repo** under MIT. Atlas installs it next to itself. Steps 7 and 8
+8. **Move to its own repo** under MIT (design: `docs/authenticator-step8-design.md`). Atlas installs it next to itself. Steps 7 and 8
    may swap: moving first lets other CMS vendors use the Linux version sooner.
 
 Later, as a separate decision: full §30.3 ACL generation, with the "allow anonymous
