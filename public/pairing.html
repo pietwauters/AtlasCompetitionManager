@@ -53,6 +53,14 @@
     <strong>Pairing is not available:</strong> <span x-text="serviceError"></span>
   </div>
 
+  <template x-for="r in reusedCodes" :key="r.id">
+    <div class="notice-bar notice-err reused-code" style="margin-bottom:1rem">
+      <p style="margin:0 0 .5rem"><strong>A pairing code was used twice.</strong> <span x-text="reusedText(r)"></span></p>
+      <button class="danger" @click="revoking = reusedCert(r)">Revoke</button>
+      <button @click="closeReused(r)">The right device was paired</button>
+    </div>
+  </template>
+
   <!-- ── Device-locked credentials (Tier A) ─────────────────────────────────────── -->
   <section class="card">
     <div class="pairing-section-header" @click="tierAOpen = !tierAOpen">
@@ -297,6 +305,7 @@ function app() {
     tierAPaired: null,   // { name } of the device that used the last ticket
     slots: null,         // per role: { role, total, installed, free, resting }
     revokeResult: null,  // { ok, text }
+    reusedCodes: [],     // codes that came in again after they were used
     tierAProblem: '',
     revoking: null,
     serviceError: '',
@@ -313,7 +322,34 @@ function app() {
     },
 
     async init() {
-      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots()]);
+      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots(), this.loadReused()]);
+      // The second request may come long after the page said "Paired".
+      setInterval(() => { if (!document.hidden) this.loadReused(); }, 5000);
+    },
+
+    async loadReused() {
+      const res = await fetch('/api/pairing/tier-a/reused-codes').catch(() => null);
+      if (res?.ok) this.reusedCodes = await res.json();
+    },
+
+    reusedText(r) {
+      const name = r.device_label ? `"${r.device_label}"` : `a new device (${r.role})`;
+      if (r.reused_by === r.device_id) {
+        return `The code for ${name} came in twice from ${r.device_id}. If you entered it twice on that device, ` +
+          'nothing is wrong. Otherwise someone else knew the code: revoke the certificate and pair the device again with a new code.';
+      }
+      return `The code for ${name} was used by ${r.device_id}, and then again by ${r.reused_by}, which was refused. ` +
+        'If it is your device that was refused, another one was paired in its place: revoke that one, and pair yours with a new code.';
+    },
+
+    reusedCert(r) {
+      return this.tierACerts.find(c => c.id === r.certificate_id) ||
+        { id: r.certificate_id, role: r.role, device_id: r.device_id, device_label: r.device_label };
+    },
+
+    async closeReused(r) {
+      await fetch(`/api/pairing/tier-a/reused-codes/${r.id}/close`, { method: 'POST' });
+      await this.loadReused();
     },
 
     // The authenticator can be a separate service that is down (503): keep what is on
@@ -479,7 +515,7 @@ function app() {
       } else {
         this.revokeResult = { ok: true, text: `${name} is revoked. If it is still connected, switch it off.` };
       }
-      await Promise.all([this.loadTierACerts(), this.loadSlots()]);
+      await Promise.all([this.loadTierACerts(), this.loadSlots(), this.loadReused()]);
     },
 
     async purgeTierARevoked() {

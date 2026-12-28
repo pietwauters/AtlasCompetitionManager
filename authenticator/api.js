@@ -18,8 +18,11 @@ const api = {
   // brokerError: null once the broker refuses the certificate, otherwise why not yet
   async revokeCertificate(id) {
     const cert = await Provisioning.revokeCertificate(id);
+    if (cert) Provisioning.closeReusedCodeOf(cert.id);
     return cert && { ...cert, brokerError: await CrlRenewal.pushNow() };
   },
+  async listReusedCodes() { return Provisioning.listReusedCodes(); },
+  async closeReusedCode(ticketId) { return Provisioning.closeReusedCode(ticketId); },
   async slotStats() { return Slots.stats(); },
   async purgeRevokedCertificates() { return Provisioning.purgeRevokedCertificates(); },
   // Tier B

@@ -59,6 +59,12 @@ async function handleProvisionRequest(rawMessage, publishResponse) {
     return respond(publishResponse, deviceId, { status: 'denied', reason: 'signing_failed' });
   }
 
+  // The answer to the first delivery is on its way: a refusal now could overtake it.
+  if (result?.repeated) {
+    console.log(`[OPP2] Tier A provisioning request from ${deviceId} received twice; ignored`);
+    return;
+  }
+
   if (!result) {
     console.log(`[OPP2] Tier A provisioning denied for ${deviceId} (role ${role}): invalid or expired code`);
     return respond(publishResponse, deviceId, { status: 'denied', reason: 'invalid_or_expired_code' });

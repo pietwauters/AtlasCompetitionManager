@@ -213,9 +213,9 @@ you'll get a short ticket code. Type that into the device's own `/provision` pag
 has no camera to scan a QR with, unlike the e-scoresheet). The same section lists every
 certificate issued so far, with a revoke button.
 
-**Revoking:** revoking in `/pairing.html` marks it revoked in Atlas's DB and
-regenerates `data/tls/ca.crl` immediately — but, same caveat as Tier B below, **this
-alone does not cut the device off at the broker**:
+**Revoking** in `/pairing.html` also tells the broker, which then refuses the device's next
+connection. A device that is still connected stays connected until it is switched off. If
+the broker could not be told, the page says why, and it is tried again every hour. By hand:
 
 ```bash
 ./scripts/sync-mosquitto-tier-a.sh
@@ -233,6 +233,11 @@ removed from it.
 
 **Too many wrong codes:** after 10 wrong ticket codes while a code is open, all open codes
 are cancelled, and `/pairing.html` says so. Issue a new code.
+
+**A code used twice:** if a code comes in again within an hour after it was used, someone
+else may have known it. `/pairing.html` then shows both devices. If your own device was the
+one refused, revoke the other one and pair yours with a new code. If the right device was
+paired, close the message with the button next to it.
 
 **Clearing old revoked entries from the list** (cosmetic only — `/pairing.html`
 showing clutter): the "Clear revoked" button in either Tier A's or Tier B's list.

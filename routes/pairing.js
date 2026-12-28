@@ -113,6 +113,15 @@ router.get('/tier-a/slots', wrap(async (req, res) => {
   res.json(await Authenticator.slotStats());
 }));
 
+// A code that was used a second time: someone else knew it.
+router.get('/tier-a/reused-codes', wrap(async (req, res) => {
+  res.json(await Authenticator.listReusedCodes());
+}));
+
+router.post('/tier-a/reused-codes/:id/close', wrap(async (req, res) => {
+  res.json(await Authenticator.closeReusedCode(req.params.id));
+}));
+
 router.post('/tier-a/certificates/:id/revoke', wrap(async (req, res) => {
   const cert = await Authenticator.revokeCertificate(req.params.id);
   if (!cert) return res.status(404).json({ error: 'Certificate not found' });
