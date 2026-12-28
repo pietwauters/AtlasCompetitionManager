@@ -8,7 +8,6 @@
 // authenticator that only waits would report the active one offline. Once it is active it
 // connects again, with the Last Will.
 const crypto = require('crypto');
-const fs     = require('fs');
 const mqtt   = require('mqtt');
 const db     = require('./db');
 const CA     = require('./ca');
@@ -32,9 +31,6 @@ const stmtSetMeta = db.prepare(`
 `);
 const lastSent = () => stmtGetMeta.get('connection_message')?.value;
 
-const fingerprint = () => new crypto.X509Certificate(fs.readFileSync(CA.CA_CERT))
-  .fingerprint256.replace(/:/g, '').toLowerCase();
-
 let opts;               // { url, tls, topics, onMessage }
 let client = null;
 let stopping = false;
@@ -55,7 +51,7 @@ function parse(message) {
 
 function describe(m) {
   const text = (v) => (typeof v === 'string' ? v.slice(0, 60) : null);
-  return { software: text(m.software), swVersion: text(m.sw_version), sameCa: m.ca_fingerprint === fingerprint() };
+  return { software: text(m.software), swVersion: text(m.sw_version), sameCa: m.ca_fingerprint === CA.fingerprint() };
 }
 
 function connect(will) {
@@ -136,7 +132,7 @@ function announce() {
   const message = JSON.stringify({
     protocol: 'OPP2', version: '1.0', seq, online: true,
     software: SOFTWARE, sw_version: version,
-    ca_fingerprint: fingerprint(), provisioning_tiers: ['A', 'B'],
+    ca_fingerprint: CA.fingerprint(), provisioning_tiers: ['A', 'B'],
   });
   stmtSetMeta.run('connection_message', message); // first, so a crash can't make it look like another's
   sent.add(message);

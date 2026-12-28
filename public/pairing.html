@@ -78,6 +78,15 @@
       its own dedicated software.
     </p>
 
+    <details class="pairing-subtitle" id="ca-fingerprint" x-show="caFingerprint">
+      <summary>CA: <strong x-text="shortFingerprint()" style="font-family:monospace;letter-spacing:.03em"></strong></summary>
+      <p style="margin:.4rem 0 0">
+        Optional check, useful where several systems run side by side: a paired device that shows
+        the same CA belongs to this system. The ESP32 scoring device shows it on its Provisioning page.
+        In full: <span x-text="caFingerprint" style="font-family:monospace;word-break:break-all"></span>
+      </p>
+    </details>
+
     <div class="pairing-body" x-show="tierAOpen">
       <div class="pairing-action">
         <template x-if="!tierATicket">
@@ -90,7 +99,7 @@
             </select>
             <input x-model="tierALabel" placeholder="Label (e.g. Strip 3 scoring box)" style="margin-bottom:.5rem">
             <button class="primary" @click="issueTierATicket()">Issue ticket</button>
-            <p class="ticket-hint" id="slot-hint" x-show="slotHint()" x-text="slotHint()" style="margin-top:.5rem"></p>
+            <p class="ticket-hint" id="slot-hint" x-show="slotHint()" x-text="slotHint()" style="margin-top:.5rem;max-width:340px"></p>
             <p class="error" x-show="tierATicketError" x-text="tierATicketError"></p>
             <div class="notice-bar notice-ok" id="paired-notice" x-show="tierAPaired" style="margin-top:1rem;max-width:340px">
               <strong>Paired:</strong> <span x-text="tierAPaired?.name"></span>
@@ -310,6 +319,7 @@ function app() {
     tierAPaired: null,   // { name } of the device that used the last ticket
     slots: null,         // per role: { role, total, installed, free, resting }
     revokeResult: null,  // { ok, text }
+    caFingerprint: '',
     presence: null,      // { mode, other }: another authenticator on the same broker
     reusedCodes: [],     // codes that came in again after they were used
     tierAProblem: '',
@@ -328,9 +338,19 @@ function app() {
     },
 
     async init() {
-      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots(), this.loadWarnings()]);
+      await Promise.all([this.loadDevices(), this.loadPoolStats(), this.loadTierACerts(), this.loadSlots(), this.loadWarnings(), this.loadFingerprint()]);
       // The second request may come long after the page said "Paired".
       setInterval(() => { if (!document.hidden) this.loadWarnings(); }, 5000);
+    },
+
+    async loadFingerprint() {
+      const res = await fetch('/api/pairing/ca-fingerprint').catch(() => null);
+      if (res?.ok) this.caFingerprint = (await res.json()).fingerprint || '';
+    },
+
+    // The first 16 digits in groups of four, as the device shows them.
+    shortFingerprint() {
+      return (this.caFingerprint.slice(0, 16).match(/.{4}/g) || []).join(' ');
     },
 
     async loadWarnings() {

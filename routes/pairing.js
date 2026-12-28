@@ -113,6 +113,10 @@ router.get('/tier-a/slots', wrap(async (req, res) => {
   res.json(await Authenticator.slotStats());
 }));
 
+router.get('/ca-fingerprint', wrap(async (req, res) => {
+  res.json({ fingerprint: await Authenticator.caFingerprint() });
+}));
+
 // Another authenticator on the same broker.
 router.get('/presence', wrap(async (req, res) => {
   res.json(await Authenticator.presence());

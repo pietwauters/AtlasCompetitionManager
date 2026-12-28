@@ -239,6 +239,10 @@ else may have known it. `/pairing.html` then shows both devices. If your own dev
 one refused, revoke the other one and pair yours with a new code. If the right device was
 paired, close the message with the button next to it.
 
+**Checking the CA (optional).** `/pairing.html` and the scoring device's `/provision` page
+both show "CA:" with 16 digits. The same digits mean that the device was paired by this
+system, and not by another one in the same venue.
+
 **A second authenticator** on the same broker: the one that starts last only waits, and
 `/pairing.html` says so. It takes over a minute after the other one is switched off. If that
 computer is gone but its message stays, use the button "Use this authenticator". A restored

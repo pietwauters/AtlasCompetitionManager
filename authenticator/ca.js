@@ -134,6 +134,11 @@ async function verifyCsr(csrPem) {
   return csr.publicKey;
 }
 
+// SHA-256 of the CA certificate's DER encoding, in lowercase hexadecimal (deployment.md §8).
+function fingerprint() {
+  return new crypto.X509Certificate(fs.readFileSync(CA_CERT)).fingerprint256.replace(/:/g, '').toLowerCase();
+}
+
 function publicKeyDer(publicKey) {
   return Buffer.from(publicKey.rawData);
 }
@@ -222,5 +227,5 @@ function crlNumberExtension(n) {
 module.exports = {
   TLS_DIR, CA_CERT, CRL_FILE,
   verifyCsr, publicKeyDer, issueClientCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
-  recordRevocation, writeCrl,
+  recordRevocation, writeCrl, fingerprint,
 };
