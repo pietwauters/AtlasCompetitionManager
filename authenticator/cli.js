@@ -25,6 +25,12 @@ const commands = {
   async 'add-slots'(role, count) {
     console.log(`${role}: ${require('./slots').add(role, Number(count))} slots. The broker still has to get their rules.`);
   },
+  // More user names and passwords, for devices that can't use a certificate
+  async 'add-credentials'(count = '10') {
+    const created = await require('./api').createPoolBatch(Number(count));
+    const { free } = require('./pairing').poolStats();
+    console.log(`${created.length} credentials added, ${free} available. The broker still has to get them.`);
+  },
   async 'refresh-crl'() {
     await Provisioning.refreshCrl();
     console.log('CRL rewritten.');
@@ -45,7 +51,7 @@ const commands = {
 
 const [, , name, ...args] = process.argv;
 if (!Object.hasOwn(commands, name)) {
-  console.error(`Usage: node authenticator/cli.js ${Object.keys(commands).join('|')} [folder | role count]`);
+  console.error(`Usage: node authenticator/cli.js ${Object.keys(commands).join('|')} [folder | role count | count]`);
   process.exit(2);
 }
 commands[name](...args).catch((e) => { console.error(e.message); process.exit(1); });

@@ -3,13 +3,12 @@
 // Copyright (c) 2026 Piet Wauters
 // The authenticator's own page (docs/authenticator-step4-design.md), as a service: HTTPS
 // with a certificate of its own CA, and a login. After the login it offers the functions
-// of api.js, as the local socket does for the CMS.
+// of api.js. Embedded in a CMS, page.js serves the same page.
 const crypto = require('crypto');
-const fs     = require('fs');
 const https  = require('https');
-const path   = require('path');
 const Admin    = require('./admin');
 const Identity = require('./identity');
+const Page     = require('./page');
 const Password = require('./password');
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -24,19 +23,10 @@ const WINDOW_MS = 10 * 60 * 1000;
 const WAIT_MS = 60 * 1000;
 const MAX_WAITING = 10;
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-const WEB_DIR = path.join(__dirname, 'web');
-const files = new Map(fs.readdirSync(WEB_DIR).filter((f) => TYPES[path.extname(f)]).map((f) => [
-  f === 'index.html' ? '/' : `/${f}`,
-  { type: TYPES[path.extname(f)], body: fs.readFileSync(path.join(WEB_DIR, f)) },
-]));
-
-const HEADERS = {
-  // unsafe-eval: Alpine evaluates the expressions in the page's own attributes.
-  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-    "img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+const COMMANDS = {
+  acl: 'sudo openpiste-authenticator acl',
+  addSlots: 'sudo openpiste-authenticator add-slots ROLE 20',
+  addCredentials: 'sudo openpiste-authenticator add-credentials 10',
 };
 
 const now = () => performance.now(); // not the clock, which can jump on a machine without RTC
@@ -90,7 +80,7 @@ function refuse(res, result) {
 
 const actions = {
   async '/session'(req, res) {
-    Admin.reply(res, 200, { result: { name: sessionOf(req)?.name ?? null, hasPassword: !!Password.version() } });
+    Admin.reply(res, 200, { result: { name: sessionOf(req)?.name ?? null, hasPassword: !!Password.version(), commands: COMMANDS } });
   },
   async '/login'(req, res) {
     const { password, name } = await Admin.readJson(req) || {};
@@ -119,24 +109,8 @@ const actions = {
 };
 
 async function handle(req, res) {
-  for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
   const { pathname } = new URL(req.url, 'https://localhost');
-
-  if (req.method === 'GET' || req.method === 'HEAD') {
-    const file = files.get(pathname);
-    if (!file) return Admin.reply(res, 404, { error: 'Not found' });
-    res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'no-cache' });
-    return res.end(req.method === 'HEAD' ? undefined : file.body);
-  }
-
-  // Another site can't send this content type without asking first, and gets no permission.
-  if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
-    return Admin.reply(res, 400, { error: 'Expected a POST with JSON' });
-  }
-  if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`) {
-    return Admin.reply(res, 403, { error: 'Request from another site' });
-  }
-  res.setHeader('Cache-Control', 'no-store');
+  if (Page.handled(pathname, req, res, 'https')) return undefined;
   if (Object.hasOwn(actions, pathname)) return actions[pathname](req, res);
   if (!pathname.startsWith('/api/')) return Admin.reply(res, 404, { error: 'Not found' });
 

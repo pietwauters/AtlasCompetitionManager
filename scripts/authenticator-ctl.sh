@@ -6,6 +6,9 @@
 #                                             changing the username/password pool)
 #   sudo openpiste-authenticator add-slots apparatus 20
 #                                             room for more devices of a role
+#   sudo openpiste-authenticator add-credentials 10
+#                                             more user names and passwords, for the
+#                                             e-scoresheet
 #   sudo openpiste-authenticator crl          renew and push the CRL, and the ACL (takes
 #                                             the rights of a revoked device that is
 #                                             still connected); pistes stay connected
@@ -93,6 +96,10 @@ case "${1:-}" in
     ;;
   add-slots)
     as_auth add-slots "${2:-}" "${3:-}"
+    push_acl
+    ;;
+  add-credentials)
+    as_auth add-credentials "${2:-10}"
     push_acl
     ;;
   password)

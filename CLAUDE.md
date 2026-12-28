@@ -535,7 +535,11 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
   that would create an authenticator database in Atlas's own `data/` in service mode.
 - Nothing under `authenticator/` may require Atlas code or hold a system path (paths come
   from `authenticator/config.js`), and nothing there may depend on systemd.
-- A new function for Atlas goes in `authenticator/api.js` **and** the list in `client.js`.
+- Pairing has one page, `authenticator/web/`, and one address in Atlas, `/authenticator/`
+  (`routes/authenticator.js`): as a service it forwards to the authenticator's own page on
+  port 3444 with its own password; embedded, Atlas serves it to a director. Never add pairing,
+  revoking or credentials to Atlas itself: over the socket Atlas may only ask for the
+  warnings in `authenticator/client.js`'s `METHODS` (`docs/authenticator-step4-design.md`).
 - Service mode runs a copy: after changing `authenticator/`, `sudo openpiste-authenticator
   update` (`sudo update.sh` does it too).
 
@@ -705,31 +709,19 @@ limits) another device on the network answering for the broker's mDNS name; only
 catches the passive/lingering case (squatting, an Avahi auto-rename), not an attacker
 active at the exact moment of a real connection attempt.
 
-### Admin.html "Refresh CRL now" button — built 2026-08-24, needs a one-time manual step
-`scripts/push-tier-a-crl.sh` (new) holds just the privileged tail of Tier A CRL sync
-(push to `/etc/mosquitto/certs`, rewrite listener 8883, restart mosquitto) —
-`scripts/sync-mosquitto-tier-a.sh` now delegates to it for that part, unchanged for
-manual/CLI use. Split out specifically so it alone can be granted passwordless sudo:
-running the *whole* old script under `sudo` would also elevate its unprivileged
-`Provisioning.pruneExpiredRevocations`/`refreshCrl` step, leaving `data/tls/ca.crl`
-root-owned and breaking every future non-sudo write by the Atlas process itself
-(confirmed for real in this repo — `data/tls/` is owned by the same user `install.sh`
-runs Atlas as). `authenticator/provisioning.js`'s `pushCrlToBroker()` calls
-prune/refresh in-process (correct ownership), then execs only the new script via
-`sudo`. `POST /api/opp2/crl/refresh` (adminOnly) + a button on admin.html's MQTT
-Broker card, next to the CRL-staleness warning. **Requires a one-time sudoers grant**
-(`<app-user> ALL=(root) NOPASSWD: <path-to>/scripts/push-tier-a-crl.sh`) that the
-operator installs themselves — without it the button surfaces sudo's own "a password
-is required" rather than doing anything. Not yet tested end to end (no passwordless
-sudo in the dev environment this was built in) — the prune/refresh half and the
-clean-ownership property were verified directly; the actual privileged push/restart
-was not.
+### Renewing the CRL at the broker
+`scripts/push-tier-a-crl.sh` holds just the privileged part (copy to `/etc/mosquitto/certs`,
+reload), so it alone needs passwordless sudo; the authenticator rewrites the CRL itself first,
+under its own user, so no file ends up root-owned. It runs by itself at every start and weekly
+(`authenticator/crlRenewal.js`), after every revocation, and from the pairing page. As a
+service the sudoers rule is installed; embedded, the operator adds it once:
+`<app-user> ALL=(root) NOPASSWD: <path-to>/scripts/push-tier-a-crl.sh`.
 
 ### Admin.html WiFi panel — built 2026-09-08, needs a one-time manual step
 Implements the browser-based WiFi setup sketched in
 `docs/cross-platform-deployment-discussion.md` §5 ("Zero-config WiFi setup from the
 admin UI"): scan/connect from `admin.html` instead of SSH + `nmcli`/`raspi-config` by
-hand. Same sudo-script pattern as the CRL button above, one instance of an existing
+hand. Same sudo-script pattern as the CRL renewal above, one instance of an existing
 architecture, not a new one — `scripts/configure-wifi.sh` (new) takes `scan <country>`
 or `connect <country> <ssid>` (password read from stdin, never argv, so it never
 appears in `services/wifiConfig.js`'s own `execFileSync` argv or this script's process

@@ -327,7 +327,7 @@ const Provisioning = {
   // does NOT touch the revocations or regenerate the CRL, so a previously
   // revoked certificate stays revoked/untrusted at the broker forever, exactly as
   // it should (the CRL is made from authenticator_revocations, not from this table).
-  // Purely a "stop showing me old clutter in pairing.html" cleanup,
+  // Purely a "stop showing me old clutter on the page" cleanup,
   // not an un-revoke.
   purgeRevokedCertificates() {
     const { changes } = stmtPurgeRevokedCerts.run();

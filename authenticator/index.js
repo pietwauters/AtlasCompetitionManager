@@ -14,6 +14,7 @@ const api = require('./api');
 const Provisioning = require('./provisioning');
 const Pairing = require('./pairing');
 const CrlRenewal = require('./crlRenewal');
+const Page = require('./page');
 const { REQUEST_TOPIC, handleProvisionRequest } = require('./mqttProvisioning');
 
-module.exports = { api, Provisioning, Pairing, CrlRenewal, REQUEST_TOPIC, handleProvisionRequest };
+module.exports = { api, Provisioning, Pairing, CrlRenewal, Page, REQUEST_TOPIC, handleProvisionRequest };

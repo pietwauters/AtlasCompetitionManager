@@ -183,7 +183,7 @@ restart_pm2
 echo "==> Checking the result"
 ok=1
 check() { if "${@:2}" >/dev/null 2>&1; then echo "  ok    $1"; else echo "  FAIL  $1"; ok=0; fi; }
-sock() { curl -sf -m 10 --unix-socket /run/openpiste-authenticator/admin.sock -X POST -d '[]' http://localhost/poolStats; }
+sock() { curl -sf -m 10 --unix-socket /run/openpiste-authenticator/admin.sock -X POST -d '[]' http://localhost/presence; }
 connected() {
   local i
   for i in $(seq 15); do

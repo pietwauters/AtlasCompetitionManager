@@ -1,19 +1,15 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// The CMS's side of the local socket (admin.js): an object with the same async
-// functions as api.js. Requires nothing else from the authenticator, so the CMS process
+// The CMS's side of the local socket (admin.js): an object with a few of
+// api.js's functions. Requires nothing else from the authenticator, so the CMS process
 // never opens its database or its CA.
 const http = require('http');
 
-const TIMEOUT_MS = 30000; // pushing the CRL may restart the broker
+const TIMEOUT_MS = 5000;
 
-const METHODS = [
-  'createTicket', 'listTickets', 'listCertificates', 'revokeCertificate', 'purgeRevokedCertificates',
-  'slotStats', 'listReusedCodes', 'closeReusedCode', 'presence', 'takeOver', 'caFingerprint',
-  'assignCredential', 'listCredentials', 'revealCredential', 'revokeCredential', 'purgeRevokedCredentials',
-  'createPoolBatch', 'poolStats', 'crlStatus', 'pushCrl',
-];
+// All the CMS may ask (admin.js enforces it).
+const METHODS = ['crlStatus', 'presence'];
 
 function call(socketPath, method, args) {
   return new Promise((resolve, reject) => {

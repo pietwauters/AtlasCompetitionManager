@@ -1,6 +1,6 @@
 # Authenticator step 4: its own page and login
 
-*Draft of 2026-12-28, approved by Piet the same day. 4a is built and passed the Pi test on 2026-12-28; 4b is not built. Part of `docs/authenticator-split-plan.md`.*
+*Draft of 2026-12-28, approved by Piet the same day. 4a is built and passed the Pi test on 2026-12-28; 4b is built, not yet tested on the Pi. Part of `docs/authenticator-split-plan.md`.*
 
 ## Goal
 
@@ -15,7 +15,7 @@ The page moves to `authenticator/web/`, with its own small stylesheet (MIT, like
 | Mode | Address | Login |
 |---|---|---|
 | Service (the Pi) | `https://openpiste.local:3444` | the authenticator's own password |
-| Embedded (development, Windows for now) | in Atlas, as today | Atlas's, role director |
+| Embedded (development, Windows for now) | in Atlas, `/authenticator/` | Atlas's, role director |
 
 "Pair a device" in Atlas leads to the right one. Atlas's `pairing.html` disappears, so there is
 one page to maintain, not two.

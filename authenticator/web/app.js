@@ -6,7 +6,7 @@
 async function post(path, body) {
   let res;
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
   } catch {
     throw Object.assign(new Error('The authenticator does not answer.'), { status: 0 });
   }
@@ -18,6 +18,8 @@ async function post(path, body) {
 function app() { // eslint-disable-line no-unused-vars
   return {
     ready: false, operator: null, hasPassword: false, busy: false,
+    home: null,          // embedded in a CMS: its page to go back to
+    commands: {},        // what to run on the broker's machine
     serviceError: '', message: '',
     loginName: '', loginPassword: '', loginError: '',
     passwordForm: null,
@@ -42,9 +44,11 @@ function app() { // eslint-disable-line no-unused-vars
 
     async loadSession() {
       try {
-        const s = await post('/session', {});
+        const s = await post('session', {});
         this.operator = s.name;
         this.hasPassword = s.hasPassword;
+        this.home = s.home || null;
+        this.commands = s.commands;
         this.serviceError = '';
         if (s.name) await this.load();
       } catch (e) {
@@ -57,7 +61,7 @@ function app() { // eslint-disable-line no-unused-vars
       this.busy = true;
       this.loginError = '';
       try {
-        await post('/login', { name: this.loginName, password: this.loginPassword });
+        await post('login', { name: this.loginName, password: this.loginPassword });
         localStorage.setItem('operator', this.loginName);
         this.loginPassword = '';
         await this.loadSession();
@@ -68,7 +72,7 @@ function app() { // eslint-disable-line no-unused-vars
     },
 
     async logout() {
-      await post('/logout', {}).catch(() => {});
+      await post('logout', {}).catch(() => {});
       location.reload(); // nothing of this session stays on the page
     },
 
@@ -78,7 +82,7 @@ function app() { // eslint-disable-line no-unused-vars
       if (f.next !== f.again) { f.error = 'The two new passwords are not the same.'; return; }
       this.busy = true;
       try {
-        await post('/password', { current: f.current, next: f.next });
+        await post('password', { current: f.current, next: f.next });
         this.passwordForm = null;
         this.message = 'The password has been changed.';
       } catch (e) {
@@ -90,11 +94,12 @@ function app() { // eslint-disable-line no-unused-vars
     // A function of the authenticator (api.js). Throws; an ended session shows the login.
     async call(method, ...args) {
       try {
-        const result = await post(`/api/${method}`, args);
+        const result = await post(`api/${method}`, args);
         this.serviceError = '';
         return result;
       } catch (e) {
-        if (e.status === 401) {
+        if (e.status === 401 && this.home) location.reload(); // the CMS shows its own login
+        else if (e.status === 401) {
           this.closeTicket();
           this.credential = null;
           this.operator = null;
@@ -172,9 +177,9 @@ function app() { // eslint-disable-line no-unused-vars
 
     slotHint() {
       const s = this.slots.find((x) => x.role === this.role);
-      if (!s?.installed) return 'New devices can\'t be paired yet. Once, on the machine with the broker, run: sudo openpiste-authenticator acl';
+      if (!s?.installed) return `New devices can't be paired yet. Once, on the machine with the broker, run: ${this.commands.acl}`;
       if (s.free > 5) return '';
-      return `Room for ${s.free} more of this kind. For more: sudo openpiste-authenticator add-slots ${this.role} 20`;
+      return `Room for ${s.free} more of this kind. For more: ${this.commands.addSlots.replace('ROLE', this.role)}`;
     },
 
     // ── Certificates ──

@@ -95,12 +95,14 @@ app.use('/api/settings', writeOnly('director'), require('./routes/settings'));
 app.use('/api/users',    auth.require('admin'), require('./routes/users'));
 app.use('/api/wifi',     auth.require('admin'), require('./routes/wifi'));
 app.use('/api/fie',    writeOnly('director'), require('./routes/fieImport'));
-app.use('/api/pairing', auth.require('director'), require('./routes/pairing'));
 app.use('/api/pair',    require('./routes/pair'));
-// Must come after /api/pairing and /api/pair — this mounts at the bare /api
+// Must come after /api/pair — this mounts at the bare /api
 // prefix, so anything registered afterward would be caught (and, for
 // mutations, auth-gated) by it first.
 app.use('/api',        writeOnly('director'), require('./routes/teamMatches'));
+
+app.use('/authenticator', require('./routes/authenticator'));
+app.get('/pairing.html', (req, res) => res.redirect('/authenticator/')); // its address before
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

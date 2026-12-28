@@ -36,24 +36,15 @@ router.put('/settings', adminOnly, (req, res) => {
 
 router.get('/status', async (req, res) => {
   // The piste status must not depend on the authenticator being up.
-  const crl = await Authenticator.crlStatus().catch(() => null);
-  res.json({ ...OPP2.status(), crl });
+  const [crl, presence] = await Promise.all([
+    Authenticator.crlStatus().catch(() => null),
+    Authenticator.presence().catch(() => null),
+  ]);
+  res.json({ ...OPP2.status(), crl, authenticator: { online: !!presence, other: !!presence?.other } });
 });
 
 router.get('/piste-events', (req, res) => {
   SSE.subscribe('__strips__', res);
-});
-
-// "Refresh CRL now" — admin.html's button next to the CRL-staleness warning.
-// See authenticator/provisioning.js's pushCrlToBroker() for what this actually runs
-// and why it needs a scoped sudoers grant to work outside a manual terminal.
-router.post('/crl/refresh', adminOnly, async (req, res) => {
-  try {
-    const result = await Authenticator.pushCrl();
-    res.json({ ok: true, ...result });
-  } catch (e) {
-    res.status(e.status === 503 ? 503 : 500).json({ error: e.message });
-  }
 });
 
 router.post('/connect', adminOnly, async (req, res) => {
