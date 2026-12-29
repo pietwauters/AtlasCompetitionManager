@@ -533,6 +533,18 @@ it to every message.
 When the phone now tries to write a score under `apparatus`, the broker throws the note away. No reader ever
 sees it.
 
+The same phone, with two different notes:
+
+```mermaid
+flowchart LR
+  phone["Referee's phone<br>role: scoresheet"]
+  phone -- "piste 7, scoresheet:<br>reason for a card" --> check{"Broker:<br>may this name<br>write here?"}
+  phone -- "piste 7, apparatus:<br>score 6–3" --> check
+  check -- "scoresheet: yes" --> readers["Passed on to<br>all readers"]
+  check -- "apparatus: no" --> bin["Thrown away"]
+  style bin stroke:#c0392b,stroke-width:3px
+```
+
 ### 7.4 Why "any piste"?
 
 It would be stricter to allow apparatus-07 only on piste 7. But scoring devices are moved during the day. If
@@ -682,6 +694,21 @@ the broker knows who it is. This only holds if the tube really leads to our brok
 collects passwords. The browser checks that with the certificate of the broker, but it doesn't know our own CA
 (5.5). That is why our CA has to be installed on such a phone once.
 
+Compare this with the drawing in chapter 6. The order is what matters: first the tube, and only then the password.
+
+```mermaid
+sequenceDiagram
+  participant P as Web page on the phone
+  participant B as Broker
+  P->>B: I want to connect
+  B->>P: My certificate: openpiste.local,<br>and proof that it is mine
+  Note over P: The browser checks:<br>signed by our CA?<br>Then this is our broker
+  Note over P,B: The tube is closed, but the broker<br>doesn't know yet who is at the other end
+  P->>B: My name and my password
+  Note over B: Correct?<br>Then I know which phone this is
+  P->>B: piste 7, reason for a card
+```
+
 ### 9.4 How does the password get on the phone?
 
 As with a new device, the organiser has to vouch for the phone. On the pairing page, the organiser asks for access
@@ -758,6 +785,19 @@ numbers it must refuse:
 The lost device is refused, and the others don't notice anything. This list is called a **certificate
 revocation list**, or **CRL**.
 
+For example, when apparatus-07, with serial number 1042, has been withdrawn:
+
+```mermaid
+flowchart LR
+  lost["The lost device<br>apparatus-07<br>number 1042"] --> c1{"Genuine certificate<br>of our CA?"}
+  good["A good device<br>apparatus-08<br>number 1043"] --> c1
+  c1 -- "both: yes" --> c2{"Number on the list<br>of withdrawn ones?"}
+  c2 -- "1043: no" --> ok["Comes in"]
+  c2 -- "1042: yes" --> no["Refused"]
+  style lost stroke:#c0392b,stroke-width:3px
+  style no stroke:#c0392b,stroke-width:3px
+```
+
 ### 10.5 And a lost phone?
 
 If the phone has an app with a certificate, it works in the same way.
@@ -786,6 +826,20 @@ So if one day no device at all can connect, check this first, and check whether 
 ### 11.1 What happens
 
 We go back to the semi-final of chapter 1. The numbers between brackets are the chapters that explain each step.
+
+This is the drawing of chapter 1 again, now with everything that has been added since. It shows a system that
+only accepts paired devices (7.5):
+
+```mermaid
+flowchart LR
+  box["Scoring device<br>apparatus-07"] == "closed tube, certificate:<br>may write scores" ==> broker(["Broker<br>checks every device<br>and every message"])
+  phone["Referee's phone<br>web page"] == "closed tube, password:<br>may write on the scoresheet" ==> broker
+  cms["Competition software<br>software-cms"] == "closed tube, certificate:<br>may tell who is next" ==> broker
+  bad["The laptop<br>in the stands"] -- "no certificate:<br>false score thrown away" --x broker
+  auth["Authenticator<br>holds the CA"] -. "makes the lists<br>beforehand" .-> broker
+  broker -- "all scores,<br>for everybody" --> screen["Screen in the hall"]
+  style bad stroke:#c0392b,stroke-width:3px
+```
 
 **In the morning,** the scoring device is switched on and connects to the broker:
 
