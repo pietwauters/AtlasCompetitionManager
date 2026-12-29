@@ -197,9 +197,9 @@ This gives:
 | Authenticator | | | | | | ✓ | ✓ |
 | **Anonymous** | **✓ (!)** | **✓ (!)** | **✓ (!)** | | | ✓ | |
 
-**The three (!) are block 2 above.** They let devices without a certificate write, which is meant for
-testing and for clubs that don't need the protection, not for competitions. It has to become a
-choice of the administrator, but that setting still has to be built: at the moment block 2 is always there. (There are
+**The three (!) are block 2 above.** They let devices without a certificate write: the "open"
+system of [chapter 7.5](security-explained.md#75-how-strict-somebody-has-to-choose). Whether to have them is a
+choice for whoever sets up the broker, but that setting still has to be built: at the moment block 2 is always there. (There are
 also two such lines for experimental extensions of the ESP32 scoring device.)
 
 Only a role is checked, not a piste: a paired scoring device could write for another piste. This

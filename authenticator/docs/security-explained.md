@@ -202,7 +202,7 @@ The official word for "others can't read it" is **confidentiality**.
 
 Every protection has a price. The organiser has more work before the competition, and there is more that
 can go wrong on the day itself. A lock that nobody needs is only in the way. So we only want the
-protection that a competition really needs:
+protection that a competition really needs. (How strict you want to be in the end remains your own choice: see 7.5.)
 
 | Question | Do we have to solve it? | Why |
 |---|---|---|
@@ -541,25 +541,31 @@ server first.
 
 The price is that a paired scoring device that is set to the wrong piste can still cause confusion.
 
-### 7.5 Without certificates: a choice for clubs and tests
+### 7.5 How strict? Somebody has to choose
 
-Not everybody needs all this. On a training evening in a club, nobody has a reason to send a false score, and
-somebody who is developing a new device wants to try it out without pairing it first.
+Security isn't free, and the price is mostly paid by people. Somebody has to pair every device, withdraw the lost
+ones, and help the referee whose phone isn't let in. At a big competition that is worth it. On a training
+evening in a club it may not be, and somebody who is developing a new device wants to try it out at once.
 
-For such cases, the broker can also accept scoring devices, remote controls and video systems **without a
-certificate**. Everything then works at once, but we are back in chapter 2: anybody on the network can send a
-score, also with a device that has been withdrawn.
+So the level of security is a **choice**, and it is made by whoever sets up the broker:
 
-So this is not something that should just happen to you. It is a choice that somebody has to make explicitly:
+| | Open | Only paired devices |
+|---|---|---|
+| Who may send scores? | every device on the network | only devices with a certificate |
+| Work for the organiser | none | pair each device once, and withdraw lost ones |
+| What it protects against | nothing: the situation of chapter 2 | everything in this document |
 
-| Situation | Without a certificate? |
-|---|---|
-| Developing and testing | Yes, that is what it is for |
-| Training in a club | You can, if you accept that anybody on the network can send scores |
-| **A competition** | **No.** Only accept paired devices |
+Neither is wrong. What matters is that somebody has really decided it, knowing what it means.
 
-The rest of this document describes the situation at a competition. (How far this setting has been built, is
-in chapter 13.)
+**Everybody has to know which choice was made.** The broker can be strict or open, but a scoring device or
+the competition software can't see that by itself. So the system has to tell them. Each can then decide for itself
+how to work. For example:
+
+- a scoring device that isn't paired can show "not paired: scores are not accepted", instead of seeming to work;
+- the competition software can show that the scores come from an open system;
+- a component can decide not to take part in an open system at all.
+
+The rest of this document describes the strict choice. (How much of this has been built is in chapter 13.)
 
 ## 8. How does a new device get in?
 
@@ -797,7 +803,7 @@ We go back to the semi-final of chapter 1. The numbers between brackets are the 
 
 **The laptop in the stands** has no certificate. Suppose it acts as the competition software, and sends the wrong
 fencers to piste 7. The broker throws that message away: only `software-cms` may do so. The same happens if it
-acts as a scoring device, as long as the broker only accepts paired devices (7.5).
+acts as a scoring device, if the choice was made to accept only paired devices (7.5).
 
 **The authenticator** has nothing to do in all this. It made the certificates and the lists beforehand, and the
 broker applies them. If it is switched off, the competition simply continues. Only pairing and withdrawing have
@@ -830,7 +836,7 @@ chose them because inventing your own security almost always goes wrong.
 | changes a score on its way from a paired device | It is noticed, and the connection is closed | 6 |
 | pretends to be the competition software | The broker throws it away: only that one certificate may do so | 7 |
 | tries out pairing codes | After ten wrong ones, all open codes are cancelled | 8 |
-| acts as a scoring device without a certificate | The broker throws it away, unless somebody has chosen to accept devices without a certificate | 7.5, 13 |
+| acts as a scoring device without a certificate | The broker throws it away if only paired devices are accepted. In an open system it works | 7.5, 13 |
 | disturbs the WiFi signal | Nothing in this document helps against that. Use a cable where you can | |
 
 ### 12.2 Somebody who gets hold of something
@@ -849,13 +855,14 @@ If a document about security only lists strong points, don't trust it. This is w
 
 ### 13.1 The choice of 7.5 can't be made yet
 
-Whether the broker accepts devices without a certificate has to be a choice, and at a competition the answer has to
-be no. **That setting still has to be built.** At the moment the broker always accepts them, for scoring
-devices, remote controls and video systems. Until the setting is there, the installation behaves as in
-the "testing" line of the table in 7.5, also at a competition. A device whose certificate has been withdrawn can
-then still send scores too, by not showing any certificate.
+Two things still have to be built:
 
-The competition software and the scoresheet are always protected: nobody can act as one of those without a
+- **the choice itself.** At the moment every installation is open for scoring devices, remote controls and video
+  systems: they are accepted with and without a certificate. So a device that has been withdrawn can still send
+  scores, by not showing any certificate;
+- **telling all components** which choice was made.
+
+The competition software and the scoresheet are protected in any case: nobody can act as one of those without a
 certificate or password.
 
 ### 13.2 Some certificates have to be renewed by hand
