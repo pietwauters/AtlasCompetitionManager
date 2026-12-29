@@ -154,7 +154,7 @@ place their own computer in between:
 
 The sender is genuine and was allowed to send it, and still the score is false.
 
-The official word for "nobody has changed it" is **integrity**.
+The official word for "nobody has changed it" is **integrity** (aka tamper resistance).
 
 ### 3.4 Can anybody else read it?
 
@@ -185,12 +185,12 @@ protection that a competition really needs:
 The last line makes things much simpler: a screen, or a spectator's app, may read along without asking
 permission. In one sentence:
 
-> **Everybody may read. Only a known device may write, and only what belongs to its task.**
+> **Everybody may read. Only a known device may write, and only what belongs to its task, and messages can never be modified / tampered with.**
 
 ### 3.6 How far do we go?
 
 A sports hall doesn't need the security of a bank. We assume that an organiser is present, who hands out the
-devices in person, and that the server isn't left where anybody can take it.
+devices in person, and that the server (containing the secrets and authorisations) isn't left where anybody can take it.
 
 We want to stop the mistake, the joker, and also somebody who comes with a laptop to cheat. We don't try
 to stop somebody who takes a scoring device apart unnoticed. No software can prevent that.
@@ -332,7 +332,7 @@ A text like this, with a name, a public key and the digital signature of the iss
 | A passport has | A certificate has | For example |
 |---|---|---|
 | your name | the name of the device | `apparatus-07` |
-| your photo, to check that it is you | its public key, to check that it is the one | a very large number |
+| your photo, to check that it is you | its public key, to be used during challenge/response | a very large number |
 | a number | a serial number | `1042` |
 | an expiry date | an expiry date | 400 days after issue |
 | the features that make it hard to forge | the digital signature of the issuer | a very large number |
