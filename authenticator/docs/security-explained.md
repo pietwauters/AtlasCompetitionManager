@@ -26,6 +26,8 @@ services, users, files and settings on the server.
 
 ## 1. Who talks to whom at a competition
 
+### 1.1 One touch, many readers
+
 A semi-final on piste 7. A fencer scores a touch, and the scoring device now shows 5–3. Several
 others need to know that:
 
@@ -40,21 +42,48 @@ The scoring device could send its score to each of them separately. But then it 
 which phones and screens there are today, and what to do if one is switched off. With twenty pistes
 that becomes a tangle.
 
-So there is one central meeting point, a program called the **broker**. It works like a notice board:
+### 1.2 The notice board
 
-- the scoring device puts up a note: "piste 7, score: 5–3";
-- whoever is interested in piste 7 gets a copy at once.
+Think of the notice board in the entrance hall of a sports club. Whoever has something to say pins up a note.
+Whoever wants to know something looks at the board. The writer doesn't have to know who the readers are, and
+the readers don't have to go and find the writer.
+
+At a competition we have such a board too, only it is a program on a computer. It is called the **broker**. Each
+piste has its own section on the board, with a fixed place for the score, one for the clock, and so on:
+
+- the scoring device on piste 7 pins up a note in the section of piste 7: "score: 5–3";
+- the next score goes in the same place, over the old one, so the board always shows the latest;
+- readers don't even have to come and look. They tell the broker once what they are interested in, for example
+  "everything about piste 7", and get a copy of each new note at once.
 
 ```mermaid
 flowchart LR
   box["Scoring device<br>on piste 7"] -- "piste 7,<br>score: 5–3" --> broker(["Broker<br>the notice board"])
-  broker --> cms["Competition<br>software"]
-  broker --> phone["Referee's phone"]
-  broker --> screen["Screen in the hall"]
+  broker -- copy --> cms["Competition<br>software"]
+  broker -- copy --> phone["Referee's phone"]
+  broker -- copy --> screen["Screen in the hall"]
 ```
 
-The scoring device doesn't need to know who is reading. A screen can be added or fail without
-anybody else noticing. That makes the system simple and robust.
+A screen can be added, or fail, without the scoring device noticing. And a screen that is switched on in the
+middle of a bout immediately gets the latest score. That makes the system simple and robust.
+
+### 1.3 The real names
+
+This way of working wasn't invented for fencing. It is a worldwide standard called **MQTT**, used in
+factories, cars and homes. These are its words for what we have just seen:
+
+| On the notice board | In MQTT |
+|---|---|
+| the board | the **broker**. We use a program called *Mosquitto* |
+| a note | a **message** |
+| the place on the board | a **topic**, for example `openpiste/7/apparatus/score` |
+| pinning up a note | to **publish** |
+| asking for a copy of new notes | to **subscribe** |
+
+You don't need more than this to read on. If you want to know more about MQTT, and why we chose it, read
+[MQTT — A Practical Introduction for Fencing Electronics](https://github.com/OpenPiste/protocols/blob/main/docs/mqtt-introduction.md).
+
+### 1.4 Where is the broker?
 
 The broker runs on a computer that we call the **server**. Often that is the same computer as the one with
 the competition software, for example a small Raspberry Pi. All devices reach it over the **network** of the
@@ -62,9 +91,9 @@ hall: by cable, and mostly by WiFi.
 
 ## 2. What can go wrong
 
-The notice board has the same weakness as a real one in a corridor.
+Our notice board has the same weakness as the one in the sports club.
 
-**Anybody who is in the corridor can put up a note.** In our case the corridor is the network. Who is
+**Anybody who is in the entrance hall can pin up a note.** In our case the entrance hall is the network. Who is
 on it? The scoring devices, but also the referees' phones and the organisers' laptops. The WiFi
 password has been given to dozens of people, and one of them passes it on to a friend. So you have to
 assume that there are devices on the network that nobody has checked.
@@ -474,10 +503,10 @@ All messages pass through the broker, and the broker does know who sent them. So
 like a doorman who not only looks at your passport, but also knows where you may go: the caterer may enter the
 kitchen, but not the treasurer's office.
 
-The doorman needs two things: an address on every note, and a list of who may write where.
+The doorman needs to know two things: what kind of note it is, and who may write that kind of note.
 
-**The address.** Every note has one, and it says which kind of device writes it. This is the address of the
-score on piste 7:
+**The place on the board.** In chapter 1 we saw that every note has its own place, the *topic*. That place says not
+only which piste it is about, but also which kind of device writes there:
 
 ```
 openpiste / 7 / apparatus / score
@@ -487,7 +516,7 @@ openpiste / 7 / apparatus / score
             the piste
 ```
 
-Such an address is called a **topic**, and the kind of device is called its **role**.
+The kind of device is called its **role**.
 
 **The list.** For every name, the broker knows where it may write:
 
@@ -511,6 +540,26 @@ one breaks down during a bout, you want to put another one there at once, withou
 server first.
 
 The price is that a paired scoring device that is set to the wrong piste can still cause confusion.
+
+### 7.5 Without certificates: a choice for clubs and tests
+
+Not everybody needs all this. On a training evening in a club, nobody has a reason to send a false score, and
+somebody who is developing a new device wants to try it out without pairing it first.
+
+For such cases, the broker can also accept scoring devices, remote controls and video systems **without a
+certificate**. Everything then works at once, but we are back in chapter 2: anybody on the network can send a
+score, also with a device that has been withdrawn.
+
+So this is not something that should just happen to you. It is a choice that somebody has to make explicitly:
+
+| Situation | Without a certificate? |
+|---|---|
+| Developing and testing | Yes, that is what it is for |
+| Training in a club | You can, if you accept that anybody on the network can send scores |
+| **A competition** | **No.** Only accept paired devices |
+
+The rest of this document describes the situation at a competition. (How far this setting has been built, is
+in chapter 13.)
 
 ## 8. How does a new device get in?
 
@@ -589,103 +638,142 @@ This is only needed once. After that, the device recognises our broker by itself
 
 ## 9. And the referee's phone?
 
-### 9.1 The problem: a web page can't use a certificate
+### 9.1 With an app: nothing new
 
-The electronic scoresheet is a web page on a phone or tablet. We would like to give it a key pair and a
-certificate too. But browsers offer no practical way for a web page to connect with them. We can't change
-that.
+The electronic scoresheet can be an **app** that you install on a phone or tablet. For our purposes, such an app
+is a device like any other. It makes its own key pair, keeps the private key on the phone, is paired with a
+code, and gets a certificate. Everything in chapters 4 to 8 applies, and this chapter isn't needed.
 
-### 9.2 The second best: a password, but a good one
+### 9.2 With a web page: one step doesn't work
 
-So here we do use a password. Each phone gets its own user name and a long random password. In 4.1 we saw
-that a password has a weakness: you give it away when you use it. It can be lost in three ways, and we
-do something about each:
+The scoresheet can also be a **web page**. That has a practical advantage: there is nothing to install, and it
+works on almost any phone. The scoresheet that comes with Atlas is made that way.
 
-| How it can be lost | What we do |
-|---|---|
-| Somebody reads along on the network | The password only goes through the closed tube of chapter 6 |
-| The phone sends it to a false broker | The phone first checks the certificate of the broker. For that, our CA is installed on the phone once |
-| It is stolen from the broker | The broker doesn't keep the password itself, but only the result of a calculation with it. That is enough to check a password, but you can't get the password back from it |
+But a web page isn't an independent program. It runs inside a browser, and it is the browser that makes the
+connection to the broker. The page can't tell the browser: "use this private key and this certificate". Somebody
+would have to install a certificate by hand in the settings of each phone, and that is different on every
+kind of phone. For a competition with twenty referees that isn't realistic.
 
-The authenticator does keep the passwords, in a file that only it and the administrator of the server can read.
+So what exactly are we missing? We go through the steps of connecting:
 
-### 9.3 How the phone gets its password
+| Step | Device or app | Web page |
+|---|---|---|
+| The broker proves who it is, with its certificate | yes | yes, as with every `https` website |
+| The tube is closed, and nobody can read or change anything | yes | yes |
+| **The other side proves who it is, with its certificate** | yes | **no** |
+| The broker checks what this name may write | yes | yes, as soon as it knows the name |
 
-Nobody wants to type a long random password on a phone. So the pairing page shows it as a QR code, and the
-referee's phone scans it from the organiser's screen. That way it doesn't travel over the network either.
+Only one step is missing: the broker doesn't know *which phone* is at the other end of the tube.
 
-Here too, it is the organiser who vouches for the phone: only somebody who is standing at that screen can scan
-the code.
+### 9.3 A password after all?
 
-### 9.4 What remains
+In 4.1 we rejected the password, because somebody who reads along on the network can see it. But now the tube is
+already closed *before* the phone has to say who it is. If it sends a password through that tube, nobody can
+read along.
 
-Somebody who takes a photo of that QR code has a working password. So:
+So for a web page, a password can fill the gap. The phone sends a name and a password, and from then on
+the broker knows who it is. This only holds if the tube really leads to our broker, and not to a false one that
+collects passwords. The browser checks that with the certificate of the broker, but it doesn't know our own CA
+(5.5). That is why our CA has to be installed on such a phone once.
 
-- close the QR code as soon as it has been scanned;
-- lock the phone when it isn't used.
+### 9.4 How does the password get on the phone?
 
-If it goes wrong all the same, the damage is limited. With that password you can only write on scoresheets, and
-never invent a touch (chapter 7). And because every phone has its own password, you can withdraw one without
-affecting the others.
+As with a new device, the organiser has to vouch for the phone. On the pairing page, the organiser asks for access
+for a scoresheet. The authenticator makes up a name and a long random password, which are only for this one phone.
 
-The OpenPiste specification, the rules that all manufacturers of these devices follow, has a name for the
-two kinds: devices with a certificate are **Tier A**, those with a password are **Tier B**.
+The password must not go over the network unprotected, and nobody wants to type a long random password on a phone.
+So the page shows it as a QR code, and the referee's phone scans it from the organiser's screen. Only
+somebody who is standing at that screen can do so.
+
+### 9.5 Is this as good as a certificate?
+
+No. It is good enough for a scoresheet, but it is second best:
+
+| | Certificate | Password |
+|---|---|---|
+| Where is the secret? | only in the device | on the phone, and the authenticator knows it too |
+| Is it ever shown or sent? | never | yes: as a QR code, and through the tube at each connection |
+| What if somebody takes a photo during pairing? | the code works only once, and only for a few minutes | they have a working password |
+
+So close the QR code as soon as it has been scanned. If it goes wrong all the same, the damage is limited: with
+that password you can only write on scoresheets and never invent a touch (chapter 7), and it can be withdrawn
+without affecting the other phones.
+
+### 9.6 The names for these two ways
+
+The OpenPiste specification, the rules that all manufacturers of these devices follow, calls them:
+
+- **Tier A:** with a certificate. For everything that can use one: scoring devices, remote controls, competition
+  software and apps.
+- **Tier B:** with a name and a password. **Only for parts of the system that are web pages.**
+
+If nothing in your system is a web page that has to write, you don't need Tier B at all.
 
 ## 10. A device is lost. Now what?
 
-### 10.1 The problem: its certificate is still valid
+### 10.1 The problem: it can still get in
 
-After the competition a scoring device is missing. Whoever has it also has its private key and its certificate.
-So it can take part in your next competition, and the broker sees nothing wrong: the certificate is genuine,
-and valid for 400 days.
+After the competition, a scoring device is missing. Perhaps it is in somebody else's bag, perhaps it was stolen.
+Its private key and its certificate are inside it. At your next competition, whoever has it can switch it on, and
+the broker lets it in as apparatus-07.
 
-You can't get the certificate back. It is in the device.
+What we want is simple: this one device must not get in any more, and all others must keep working without
+anybody having to do anything to them.
 
-### 10.2 First idea: certificates that expire quickly
+### 10.2 Why can't we just delete it?
 
-If a certificate were only valid for a week, the problem would soon solve itself. But then you would have to
-pair all devices again before every competition.
+You would expect that the organiser can simply delete the device from a list. But there is no list of devices
+that are allowed in. In 5.2 we chose not to have one. The broker lets in *everybody who shows a genuine certificate
+of our CA*. That is convenient when a device is added, because the broker doesn't have to be told anything. But now
+it works against us: the certificate of the lost device is still just as genuine as before.
 
-### 10.3 A list of certificates that no longer count
+And we can't take the certificate back either, because it is in the device.
 
-Border officers have the same problem with stolen passports. They have a list of passport numbers that no longer
-count, even though the passport itself looks fine.
+### 10.3 First ideas
 
-We do the same with the serial numbers of certificates. The list is called a **certificate revocation list**,
-or **CRL** (*to revoke* means to withdraw). It works like this:
+**Start again with a new CA.** Then the old certificates are worth nothing. That works, but it also shuts out all
+the good devices. You would have to pair every one of them again because one is missing.
 
-1. On the pairing page, you click "Revoke" next to the lost device.
-2. The authenticator adds the serial number of its certificate to the list. It puts the digital signature of the
-   CA under the list, so that nobody can remove a number from it.
-3. The broker gets the new list. From then on, each time a device connects, it also checks whether its
-   certificate is on the list.
+**Let certificates expire quickly,** for example after a week. Then the problem would solve itself. But you would
+have to pair all devices again before every competition, also when nothing is missing.
 
-The lost device is refused, and the others don't notice anything.
+### 10.4 A list of the exceptions
 
-A referee's phone has no certificate, so it isn't on this list. There, the password itself is withdrawn.
-[The second document](security-components.md#6-what-happens-when) describes how.
+Border officers have the same problem with stolen passports. They don't have a list of everybody who may come
+in, but they do have a short list of passport numbers that no longer count.
 
-### 10.4 The list has an expiry date too
+That works for us too. Every certificate has a serial number (5.3), so we only have to tell the broker which
+numbers it must refuse:
 
-Suppose somebody manages to give the broker last year's list. Its signature is genuine, but the lost device isn't
-on it yet, so it would be welcome again.
+1. On the pairing page, the organiser clicks "Revoke" next to the lost device. *To revoke* means to withdraw.
+2. The authenticator puts the serial number on the list and gives the new list to the broker.
+3. Each time a device connects, the broker now also checks whether its number is on the list.
 
-That is why a list is only valid for 180 days. The authenticator makes a new one every week, and each time it
-starts, so normally you don't notice this. But it has a consequence you should know:
+The lost device is refused, and the others don't notice anything. This list is called a **certificate
+revocation list**, or **CRL**.
 
-> If the list has expired, the broker refuses **every** device with a certificate, also the good ones.
-> It can no longer be sure about any of them.
+### 10.5 And a lost phone?
 
-So if one day no device can connect, think of this. It happens when the authenticator hasn't been able to make
-a new list for half a year.
+If the phone has an app with a certificate, it works in the same way.
 
-The clock of the server has to be right too. If it is a year fast, everything looks expired.
+If it uses a web page with a password, it is simpler. For passwords, the broker does have a list of who may come
+in. The password is taken off that list, and it no longer works.
 
-### 10.5 A device that is already connected
+### 10.6 What you have to know about it in practice
 
-The list is checked at the door, not inside. So if the lost device is connected at the moment you withdraw its
-certificate, it stays connected until it disconnects.
-[The second document](security-components.md#6-what-happens-when) explains how to take away its rights at once.
+**A device that is connected at that moment stays connected.** The broker checks the list when a device comes in,
+not afterwards. [The second document](security-components.md#6-what-happens-when) explains how to take away its
+rights at once.
+
+**The broker must have a recent list.** Suppose that the authenticator can't deliver new lists because of a fault.
+You click "Revoke", but the broker keeps using its old list and lets the lost device in, and nobody notices. To
+prevent this from going on unnoticed, each list says until when it may be used: 180 days. The authenticator
+replaces it every week, so you will normally never see this happen. But if it does:
+
+> When the list has expired, the broker refuses **every** device with a certificate. It can no longer know which
+> ones have been withdrawn.
+
+So if one day no device at all can connect, check this first, and check whether the clock of the server is right.
 
 ## 11. Everything together: one touch on piste 7
 
@@ -701,15 +789,15 @@ We go back to the semi-final of chapter 1. The numbers between brackets are the 
 
 **In the afternoon,** a fencer scores a touch:
 
-4. The scoring device puts up a note, "6–3", at the address `openpiste/7/apparatus/score`.
+4. The scoring device puts up a note, "6–3", in the place `openpiste/7/apparatus/score`.
 5. The broker looks at its list: apparatus-07 is a scoring device, so it may write under `apparatus` (7).
 6. The competition software, the referee's phone and the screen get the new score.
 
 ### 11.2 And the others?
 
 **The laptop in the stands** has no certificate. Suppose it acts as the competition software, and sends the wrong
-fencers to piste 7. The broker throws that message away: only `software-cms` may do so. *(If it acts as a scoring
-device, it isn't stopped yet. See chapter 13.)*
+fencers to piste 7. The broker throws that message away: only `software-cms` may do so. The same happens if it
+acts as a scoring device, as long as the broker only accepts paired devices (7.5).
 
 **The authenticator** has nothing to do in all this. It made the certificates and the lists beforehand, and the
 broker applies them. If it is switched off, the competition simply continues. Only pairing and withdrawing have
@@ -722,8 +810,8 @@ to wait.
 | Who are you? | The device answers a new challenge with its own key, and its certificate shows whose key that is | Challenge-response, key pair, certificate, CA | 4, 5 |
 | Changed on the way? | A closed tube between device and broker | TLS | 6 |
 | Are you allowed to do this? | The broker has a list of who may write where | Access control list (ACL) | 7 |
-| Can others read it? | The scores: yes. Passwords only go through the closed tube, and private keys are never sent | TLS | 6, 9 |
-| How do you get in? | The organiser vouches for you with a code | Pairing | 8, 9 |
+| Can others read it? | The scores: yes. The passwords of web pages only go through the closed tube, and private keys are never sent | TLS | 6, 9 |
+| How do you get in? | The organiser vouches for you, with a code or a QR code | Pairing | 8, 9 |
 | How do you get out? | A list of certificates that no longer count | CRL | 10 |
 
 We didn't invent any of these techniques. They are established standards, also used by banks and websites. We
@@ -742,7 +830,7 @@ chose them because inventing your own security almost always goes wrong.
 | changes a score on its way from a paired device | It is noticed, and the connection is closed | 6 |
 | pretends to be the competition software | The broker throws it away: only that one certificate may do so | 7 |
 | tries out pairing codes | After ten wrong ones, all open codes are cancelled | 8 |
-| acts as a scoring device **without any certificate** | **Today that still works** | 13 |
+| acts as a scoring device without a certificate | The broker throws it away, unless somebody has chosen to accept devices without a certificate | 7.5, 13 |
 | disturbs the WiFi signal | Nothing in this document helps against that. Use a cable where you can | |
 
 ### 12.2 Somebody who gets hold of something
@@ -759,20 +847,16 @@ chose them because inventing your own security almost always goes wrong.
 
 If a document about security only lists strong points, don't trust it. This is what we know.
 
-### 13.1 Devices without a certificate may still write
+### 13.1 The choice of 7.5 can't be made yet
 
-This is the most important one. The broker still accepts messages without a certificate in three roles: scoring
-device, remote control and video referee (the system that shows the referee the video of a touch). We left
-that open so that devices that have never been paired keep working.
+Whether the broker accepts devices without a certificate has to be a choice, and at a competition the answer has to
+be no. **That setting still has to be built.** At the moment the broker always accepts them, for scoring
+devices, remote controls and video systems. Until the setting is there, the installation behaves as in
+the "testing" line of the table in 7.5, also at a competition. A device whose certificate has been withdrawn can
+then still send scores too, by not showing any certificate.
 
-As long as it is open:
-
-- the laptop of chapter 2 can still send a false score, by simply not showing any certificate;
-- so can a device whose certificate you have withdrawn;
-- **only the competition software and the scoresheet are really protected.**
-
-To solve it, the broker has to refuse these three roles without a certificate. That is possible once all
-devices are paired, and the specification already asks for it.
+The competition software and the scoresheet are always protected: nobody can act as one of those without a
+certificate or password.
 
 ### 13.2 Some certificates have to be renewed by hand
 
@@ -792,8 +876,7 @@ There is no warning in advance yet.
 - **The current ESP32 scoring device doesn't check the name of the broker,** only that its certificate comes
   from our CA.
 - **The private key can be read from a stolen scoring device** with the right tools, because its memory isn't
-  encrypted. The damage is limited to that one device, and withdrawing its certificate ends it, once 13.1 has
-  been solved.
+  encrypted. The damage is limited to that one device, and withdrawing its certificate ends it.
 
 ## 14. Words used
 
@@ -815,15 +898,16 @@ There is no warning in advance yet.
 | Encryption | Scrambling a message so that only the receiver can read it | 6 |
 | Fingerprint | A short number that identifies one certificate | 8 |
 | Integrity | Nobody has changed it | 3 |
-| MQTT | The language in which devices and broker talk | 1 |
+| MQTT | The standard for this way of working: the language in which devices and broker talk | 1 |
 | mTLS | Mutual TLS: TLS in which both sides show a certificate | 6 |
 | Pairing, provisioning | Giving a new device its certificate or password | 8 |
 | Private / public key | Two numbers that belong together: with one you calculate a response or signature, with the other you can only check it | 4 |
 | Revoke | Withdraw a certificate or password | 10 |
 | Role | The kind of device: `apparatus`, `remote`, `var` (video referee), `scoresheet`, `software` | 7 |
 | Server | The computer on which the broker and the authenticator run | 1 |
+| Tier A, Tier B | Connecting with a certificate (A), or with a name and password (B, only for web pages) | 9 |
 | TLS | Transport Layer Security: the closed tube, as in `https` | 6 |
-| Topic | The address of a message, such as `openpiste/7/apparatus/score` | 7 |
+| Topic | The place of a message on the notice board, such as `openpiste/7/apparatus/score` | 1, 7 |
 
 The formal rules are in [OpenPiste/protocols](https://github.com/OpenPiste/protocols),
 `docs/deployment.md`.
