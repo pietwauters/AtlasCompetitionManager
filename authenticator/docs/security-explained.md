@@ -13,10 +13,10 @@ services, users, files and settings on the server.
 2. [What can go wrong](#2-what-can-go-wrong)
 3. [Four questions](#3-four-questions)
 4. [Who are you? Proving it without giving away a secret](#4-who-are-you-proving-it-without-giving-away-a-secret)
-5. [Why should I believe that name? Certificates](#5-why-should-i-believe-that-name-certificates)
-6. [Did anybody change it on the way? A protected connection](#6-did-anybody-change-it-on-the-way-a-protected-connection)
-7. [Are you allowed to do this? Roles](#7-are-you-allowed-to-do-this-roles)
-8. [How does a new device get in? Pairing](#8-how-does-a-new-device-get-in-pairing)
+5. [Why should I believe that name?](#5-why-should-i-believe-that-name)
+6. [Did anybody change it on the way?](#6-did-anybody-change-it-on-the-way)
+7. [Are you allowed to do this?](#7-are-you-allowed-to-do-this)
+8. [How does a new device get in?](#8-how-does-a-new-device-get-in)
 9. [And the referee's phone?](#9-and-the-referees-phone)
 10. [A device is lost. Now what?](#10-a-device-is-lost-now-what)
 11. [Everything together: one touch on piste 7](#11-everything-together-one-touch-on-piste-7)
@@ -33,8 +33,8 @@ others need to know that:
 - the **referee's phone**, with the electronic scoresheet;
 - the **screen** in the hall, for the public.
 
-Information also goes the other way: the competition software tells the scoring device which two
-fencers are next.
+Information also goes the other way. The competition software tells the scoring device which two
+fencers are next, and a **remote control** can start and stop its clock.
 
 The scoring device could send its score to each of them separately. But then it would have to know
 which phones and screens there are today, and what to do if one is switched off. With twenty pistes
@@ -56,7 +56,9 @@ flowchart LR
 The scoring device doesn't need to know who is reading. A screen can be added or fail without
 anybody else noticing. That makes the system simple and robust.
 
-All these devices reach the broker over the **network** of the hall: by cable, and mostly by WiFi.
+The broker runs on a computer that we call the **server**. Often that is the same computer as the one with
+the competition software, for example a small Raspberry Pi. All devices reach it over the **network** of the
+hall: by cable, and mostly by WiFi.
 
 ## 2. What can go wrong
 
@@ -99,143 +101,233 @@ really wrote it.** That is what we have to solve.
 
 ## 3. Four questions
 
-"Security" is a vague word. It helps to split it into four questions. For each one we look at what it
-means in the hall, and whether we need it.
+The word "security" is vague. The root problem of chapter 2 is really four different questions, and
+each has its own solution. In 3.1 to 3.4 we only look at what each question means in the hall. In 3.5 we
+decide which of them we have to solve.
 
-### Who are you, really?
+### 3.1 Who are you, really?
 
-| Somebody says | We want to know |
+Everybody on the network can say anything about themselves:
+
+| Somebody says | But it could also be |
 |---|---|
-| "I am the scoring device on piste 7" | Is it one of our scoring devices, or that laptop? |
-| "I am the competition software" | Is it really? Scoring devices do what this one tells them |
-| "I am the phone of the referee on piste 7" | Did the organiser hand out this scoresheet? |
+| "I am the scoring device on piste 7" | the laptop in the stands |
+| "I am the competition software" | a test program that is still running |
+| "I am the scoresheet of the referee on piste 7" | the phone of a spectator |
 
-**Needed: yes.** Without an answer to this question, all the others are pointless. The official word is
-**authentication**.
+If we can't tell the difference, a false score counts just as much as a real one.
 
-Note that this is about *devices*, not people. We know that it is the phone that was given to the
-referee, not who is holding it.
+Note that this is about *devices*, not people. We want to know that it is the phone that was given to the
+referee. Who is holding it, we can't see.
 
-### Are you allowed to do this?
+The official word for finding out who somebody really is, is **authentication**.
 
-Knowing who somebody is isn't enough. The referee's phone is a genuine, known device, but that doesn't
-mean it may do everything:
+### 3.2 Are you allowed to do this?
 
-| Who | Wants to | Allowed? |
+Suppose we know for sure who everybody is. The referee's phone is then a genuine, known device. But that
+doesn't mean it may do everything:
+
+| Who | Wants to | Should that be possible? |
 |---|---|---|
 | Scoring device | send the score of a bout | Yes, that is its job |
 | Scoring device | tell which fencers are next | No, the competition software decides that |
 | Referee's phone | record the reason for a card | Yes |
 | Referee's phone | act as the scoring device and send a touch | No |
-| Competition software | tell which fencers are next | Yes |
-| Screen in the hall | read all scores | Yes |
+| Screen in the hall | show all scores | Yes |
 | Screen in the hall | send a score | No, it only has to show them |
 
-**Needed: yes.** It also limits the damage: a phone with a fault, or one that has been stolen, can't
-invent touches. The official word is **authorisation**.
+If every known device may do everything, one phone with a fault, or one stolen phone, can invent touches
+on every piste.
 
-### Did anybody change it on the way?
+The official word for deciding what somebody may do is **authorisation**.
 
-Between the scoring device and the broker, a message passes through equipment that isn't ours, such as
-the WiFi of the hall. Somebody with the right knowledge can place their own computer in between.
+### 3.3 Did anybody change it on the way?
 
-| The device sends | Arrives as | Noticed? |
+Suppose the score really was sent by the scoring device. On its way to the broker, it passes through
+equipment such as the WiFi of the hall, which often isn't ours. Somebody with the right knowledge can
+place their own computer in between:
+
+| The device sends | The broker receives | |
 |---|---|---|
 | "piste 7, score: 5–3" | "piste 7, score: 5–3" | nothing wrong |
-| "piste 7, score: 5–3" | "piste 7, score: 5–4" | this must be noticed |
+| "piste 7, score: 5–3" | "piste 7, score: 5–4" | changed on the way |
 
-**Needed: yes.** Otherwise it is useless to know that the scoring device is genuine: its score could
-still be false. The official word is **integrity**; you also read *tamper resistance*.
+The sender is genuine and was allowed to send it, and still the score is false.
 
-### Can anybody else read it?
+The official word for "nobody has changed it" is **integrity**.
+
+### 3.4 Can anybody else read it?
+
+What passes over the network can also be read along the way. How bad that is depends on what it is:
 
 | Information | Is it bad if others see it? |
 |---|---|
 | The score on piste 7 | No, it is on the screen in the hall |
 | Who fences whom, and when | No, it is on the wall |
 | A yellow card | No, everybody saw it |
-| The password of a referee's phone | **Yes:** whoever knows it can act as that phone |
+| A password | **Yes:** whoever knows it can use it |
 
-**For the scores: no.** This makes things much simpler: a screen or a spectator's app may read along
-without asking permission. **For passwords and keys: yes,** and we never put those on the notice board.
-The official word is **confidentiality**.
+The official word for "others can't read it" is **confidentiality**.
 
-### What we want, in one sentence
+### 3.5 Which of these do we have to solve?
 
-> **Everybody may read. Only a known device may write, and only what belongs to its role.**
+Every protection has a price. The organiser has more work before the competition, and there is more that
+can go wrong on the day itself. A lock that nobody needs is only in the way. So we only want the
+protection that a competition really needs:
 
-### How far do we go?
+| Question | Do we have to solve it? | Why |
+|---|---|---|
+| Who are you? | **Yes** | Otherwise anybody can send a score. The other questions also depend on it |
+| Are you allowed to do this? | **Yes** | Otherwise one bad device can do damage everywhere |
+| Changed on the way? | **Yes** | Otherwise even the score of a genuine device can be false |
+| Can others read it? | **Only for secrets,** such as a password | The scores are public anyway |
 
-A bank vault doesn't make sense for a sports hall. We assume that an organiser is present, who
-physically hands out the devices, and that the server isn't left where anybody can take it. We want to
-stop the mistake, the joker, and also somebody who comes with a laptop to cheat. We don't try to stop
-somebody who takes a scoring device apart unnoticed. No software can prevent that.
+The last line makes things much simpler: a screen, or a spectator's app, may read along without asking
+permission. In one sentence:
+
+> **Everybody may read. Only a known device may write, and only what belongs to its task.**
+
+### 3.6 How far do we go?
+
+A sports hall doesn't need the security of a bank. We assume that an organiser is present, who hands out the
+devices in person, and that the server isn't left where anybody can take it.
+
+We want to stop the mistake, the joker, and also somebody who comes with a laptop to cheat. We don't try
+to stop somebody who takes a scoring device apart unnoticed. No software can prevent that.
+
+The next chapters solve the questions one by one: 3.1 in chapters 4 and 5, 3.3 in chapter 6, and 3.2 in
+chapter 7.
 
 ## 4. Who are you? Proving it without giving away a secret
 
-**The situation.** A device connects to the broker and says "I am a scoring device of this
-competition". The broker can't see it. It needs proof.
+A device connects to the broker and says: "I am scoring device number 7", or `apparatus-07`, as we call it.
+The broker can't see it. How can the device prove it?
 
-**The obvious solution: a password.** The device sends a secret word, and the broker checks it. Its
-weakness is that *you have to give your secret away to prove that you know it*:
+### 4.1 First idea: a password
 
-- somebody who listens in on the way can use it from then on;
-- the broker has to keep something to compare it with, and that can be stolen;
-- somebody who sets up a false broker simply receives all passwords.
+We give the device a secret word. It sends that word to the broker, and the broker checks whether it is
+right.
 
-**What we would like** is a proof that is only good for one time. Compare it with a signature on paper.
-If I doubt whether you are you, I write down something I have just made up, "Tuesday, green, 4711",
-and ask you to sign it. I compare that with your signature on your card. You have proved who you are,
-and all I have is a signed piece of paper that is of no use for the next time.
+The weakness: *to prove that you know the secret, you have to give it away.* Somebody who reads along on
+the network sees the word go by. From then on, their laptop can send the same word, and the broker sees no
+difference.
 
-**That exists for computers,** and it is called a **digital signature**. It works in the same way:
+So we are looking for a way to prove that you have a secret, without ever saying it.
+
+### 4.2 The key idea: ask a question that only the real one can answer
+
+Imagine a guard at a gate, in the days before computers. The guard and all friends have the same secret
+book. Somebody comes to the gate in the dark:
+
+> "I'm a friend."\
+> "Then tell me: page 47, third word?"\
+> "*Lantern*."\
+> "Come in."
+
+The friend has proved that they have the book, without handing it over. An enemy who was listening behind a
+tree has heard one word. When that enemy comes to the gate, the guard asks for *page 112, eighth word*, and
+*lantern* is no help at all.
+
+This is called **challenge-response**. The guard's question is the *challenge*, the answer is the
+*response*. It works because of two things:
+
+- **the question is different every time,** so an answer that somebody overheard is worthless;
+- **only somebody with the secret can answer it,** and the answer doesn't give the secret away.
+
+### 4.3 The same between the broker and a scoring device
+
+A computer doesn't need a book. Its secret is a very large number, and it doesn't look up the answer but
+calculates it from the question and that secret number. The question is a random number that the broker makes
+up on the spot:
 
 ```mermaid
 sequenceDiagram
   participant D as Scoring device
   participant B as Broker
   D->>B: I am apparatus-07
-  B->>D: Then sign this, which I have just made up: "green 4711"
-  Note over D: signs it with something<br>that only this device has
-  D->>B: Here is my signature under "green 4711"
-  Note over B: Compares it with the example<br>of apparatus-07: correct!
+  B->>D: Challenge: 4711
+  Note over D: calculates with 4711<br>and its secret number
+  D->>B: Response: 90358
+  Note over B: checks it: correct
 ```
 
-Somebody who has recorded this conversation gains nothing. The next time, the broker makes up something
-else.
+The laptop in the stands has recorded all of this, and now tries it too:
 
-**How can a computer sign?** For this, a device makes two very large numbers that belong together, a
-**key pair**:
+```mermaid
+sequenceDiagram
+  participant L as Laptop in the stands
+  participant B as Broker
+  L->>B: I am apparatus-07
+  B->>L: Challenge: 8265
+  Note over L: only heard the response to 4711,<br>and doesn't have the secret number
+  L->>B: Response: 90358
+  Note over B: checks it: wrong
+```
 
-| | Comparable with | Who has it | What it can do |
-|---|---|---|---|
-| **Private key** | your hand, which makes the signature | only the device. It never leaves it | sign |
-| **Public key** | the example signature on your card | anybody may have it | check a signature, but not make one |
+In reality the numbers are much longer, so guessing is hopeless, and the same question never comes back.
 
-The mathematics behind it makes sure that you can't calculate the private key from the public key. You
-don't need to know more about it than that.
+### 4.4 How can the broker check the response?
 
-A digital signature is better than one on paper in one respect: it belongs to exactly that text. If one
-letter of the text changes, the signature no longer matches.
+The guard could check the answer because he had the same book. That is a weak point: a book stolen from the
+guard is as good as one stolen from a friend. If the broker had the secret numbers of all devices,
+whoever breaks into the broker would have them all.
 
-**For us this means:** each scoring device has its own private key, and its secret never travels over
-the network. Not even the organiser or the server knows it.
+For computers there is something better than two copies of the same secret: **two different numbers that
+belong together**. With one you can calculate responses. With the other you can only check them. A sudoku
+gives you an idea of how that is possible: solving one is hard work, but anybody can quickly check a
+solution.
 
-## 5. Why should I believe that name? Certificates
+The device makes these two numbers itself. Together they are called a **key pair**:
 
-**The situation.** The broker can now check that a device has the private key that goes with a certain
-public key. But whose public key is it? The laptop in the stands can make a key pair too, and say:
-"I am apparatus-07, and here is my public key."
+| | What it can do | Who has it |
+|---|---|---|
+| **Private key** (the secret number) | calculate a response | only the device. It never leaves it |
+| **Public key** | check a response, but not make one | anybody may have it: the broker, and even the laptop |
 
-**A possible solution: a list.** The broker could keep a list of all devices and their public keys.
-Then somebody has to update it on the server for every new device. And the list only helps the broker:
-how does a scoring device know that it is talking to the real broker?
+In practice you can't calculate the private key from the public key. You don't need to know more about
+the mathematics than that.
 
-**What we would like** is what a border officer has. That officer has never seen you and has no list of
-all citizens. But you show a passport, and the officer trusts the office that issued it. It connects
-your name with your photo, and a genuine one is hard to forge.
+**For us this means:** each scoring device has its own private key, which never travels over the network.
+Not even the organiser or the broker knows it. The device proves that it has the key by answering a new
+challenge each time it connects.
 
-**That exists for public keys,** and it is called a **certificate**. It is a small file:
+## 5. Why should I believe that name?
+
+### 5.1 The problem: whose public key is it?
+
+With the public key of apparatus-07, the broker can check whether it is talking to apparatus-07. But how
+does the broker get that public key?
+
+If the device just sends it along, we have gained nothing. The laptop in the stands can make a key pair
+too, and say: "I am apparatus-07, and here is my public key." It then answers every challenge correctly.
+It proves that it has the private key that goes with *that* public key, but not that it is apparatus-07.
+
+So we need something that reliably connects **a name** with **a public key**.
+
+### 5.2 First idea: a list
+
+The broker could keep a list: apparatus-07 has this public key, apparatus-08 has that one. That works, but
+somebody has to update the list for every new device. And it only helps the broker. The scoring device has
+a question too: is this really our broker, or a false one that somebody has set up? So each device would
+need a list as well.
+
+### 5.3 What a border officer does
+
+A border officer has never seen you, and has no list of all people. But you show a passport. The officer
+trusts the *office that issued it*. The passport connects your name with your photo, and the officer
+compares the photo with your face.
+
+We can do the same. Somebody whom everybody trusts, the *issuer*, writes a small text: "the public key of
+apparatus-07 is …". The device carries that text with it and shows it to the broker.
+
+But a text is easy to forge. How does the broker know that it really comes from the issuer, and that nobody
+has changed it? For this we use a key pair once more, now the issuer's. With their private key, the issuer
+calculates a number from the whole text, and adds it to the text. Anybody with the issuer's public key can
+check that number. If a single letter of the text has been changed, it is no longer correct, and nobody else
+can calculate a new one. Such a number is called a **digital signature**.
+
+A text like this, with a name, a public key and the digital signature of the issuer, is called a
+**certificate**:
 
 | A passport has | A certificate has | For example |
 |---|---|---|
@@ -243,83 +335,118 @@ your name with your photo, and a genuine one is hard to forge.
 | your photo, to check that it is you | its public key, to check that it is the one | a very large number |
 | a number | a serial number | `1042` |
 | an expiry date | an expiry date | 400 days after issue |
-| what it is for | what it is for | "to connect as a device" |
-| the seal of the passport office | the signature of the issuer | |
+| the features that make it hard to forge | the digital signature of the issuer | a very large number |
 
-The laptop can *copy* the certificate of apparatus-07; it isn't secret. But that is like holding
-somebody else's passport: the photo doesn't match. The broker asks for a signature, and without the
-private key of apparatus-07 the laptop can't make it.
+The device sends its certificate to the broker when it connects. The broker then does two checks:
 
-**Who is our passport office?** It is called a **certificate authority**, or **CA**. It is less grand
-than it sounds: a key pair of its own, with which it signs the certificates of all others. For us, a
-program on the server does this: the **authenticator**.
+1. **Is the certificate genuine?** It checks the signature of the issuer.
+2. **Is it yours?** It sends a new challenge, as in 4.3, and checks the response with the public key in the
+   certificate. This is the step in which the officer looks at your face.
+
+What can the laptop do now?
+
+| The laptop | Result |
+|---|---|
+| sends a copy of the certificate of apparatus-07, which isn't secret | Check 2 fails: it can't answer the challenge without the private key |
+| puts its own public key in that copy | Check 1 fails: the signature no longer fits the text |
+| makes a completely new certificate and signs it itself | Check 1 fails: it isn't signed by the issuer we trust |
+
+### 5.4 Who is our passport office?
+
+The issuer of certificates is called a **certificate authority**, or **CA**. It is less grand than it
+sounds: it is one more key pair. With its private key, the certificates of all others are signed.
+
+In our system, a separate program looks after that key pair and signs the certificates. We call it the
+**authenticator**. It normally runs on the server, next to the broker.
 
 ```mermaid
 flowchart TD
-  ca["The CA of this competition"]
-  ca -- signs --> server["openpiste.local<br>the broker"]
-  ca -- signs --> cms["software-cms<br>the competition software"]
-  ca -- signs --> a1["apparatus-07<br>a scoring device"]
-  ca -- signs --> r1["remote-01<br>a remote control"]
+  ca["The CA of this installation"]
+  ca -- signs --> server["the broker<br>(openpiste.local)"]
+  ca -- signs --> cms["the competition software<br>(software-cms)"]
+  ca -- signs --> a1["a scoring device<br>(apparatus-07)"]
+  ca -- signs --> r1["a remote control<br>(remote-01)"]
 ```
 
-Everybody only has to know one thing: the public key of the CA. With that they can check every
-certificate, also of a device they have never seen. That works in both directions:
+Between brackets is the name in the certificate. `openpiste.local` is the address of the broker on the
+network.
+
+Everybody only has to know one thing in advance: the public key of the CA. (How they get it is explained in
+chapter 8.) With that, they can check every certificate, also of a device they have never seen. And it
+works in both directions:
 
 - the **broker** sees that apparatus-07 is one of ours;
-- the **scoring device** sees that this is our broker, and not a false one that somebody has set up.
+- the **scoring device** sees that this is our broker, and not a false one.
 
-The laptop can play passport office too and sign its own certificate. But nobody here trusts that
-office, so its certificates are refused.
+### 5.5 Why our own CA?
 
-**Our own CA.** Websites use the same technique, with commercial CAs that your browser knows. We make
-our own, one for each installation, because it works without internet, costs nothing, and only opens
-this one door: a device from another club's installation can't get in here.
+Websites use the same technique, with commercial CAs that your browser already knows. We make our own, one
+for each installation. That works without internet and costs nothing. And it only opens this one door: a
+device from another club's installation can't get in here.
 
-**The weak spot** is clear from the comparison: whoever steals the passport office's seal can make any
-passport they like. **The private key of the CA is the most important secret in the whole system.** Much
-of part 2 is about protecting that one file.
+The weak spot is clear from the comparison: whoever steals the equipment of the passport office can make any
+passport they like. **The private key of the CA is the most important secret in the whole system.** Much of
+part 2 is about protecting it.
 
-## 6. Did anybody change it on the way? A protected connection
+## 6. Did anybody change it on the way?
 
-**The situation.** Scoring device apparatus-07 has proved who it is and is connected. Now it sends
-"piste 7, score: 5–3". On the way to the broker, somebody changes the 3 into a 4. Or waits until the
-device has proved its identity, and then takes over the connection.
+### 6.1 The problem: after the proof
 
-**What we would like** is a closed tube between the device and the broker, which you can only enter with
-your passport. What goes in at one end comes out at the other, and if somebody drills a hole in it,
-both ends notice.
+Scoring device apparatus-07 has proved who it is, and the broker has let it in. Now it sends "piste 7,
+score: 5–3". On the way, somebody's computer changes the 3 into a 4. Or it waits until the device has
+proved its identity, and then sends its own messages over the same connection.
 
-**That exists, and you use it every day:** it is the padlock in your browser. The technique is called
-**TLS**. When the connection is made, both sides agree on a secret that only they know and that is
-only valid for this connection. With it, every message is encrypted and gets a check value. If somebody
-changes something on the way, the check value is no longer correct and the connection is closed.
+So a proof at the beginning isn't enough. We also have to be sure of everything that comes after it.
 
-On a website, only the website shows its certificate; it doesn't know who you are. We use the variant
-in which **both** do so:
+### 6.2 First idea: sign every message
+
+The device could put a digital signature under each score. The broker would then notice every change. But
+making such a signature is a lot of work for a small device, and somebody could still record a signed
+score and send it again later.
+
+### 6.3 What we would like: a closed tube
+
+Better is a closed tube between the device and the broker. You can only enter it after showing your
+certificate. What goes in at one end comes out at the other, and if somebody drills a hole in it, both ends
+notice.
+
+That exists, and you use it every day: it is what the `https` of a website stands for. The technique is
+called **TLS**. In short, it works like this:
+
+1. The two sides show their certificates and answer each other's challenge, as in chapter 5.
+2. They agree on a new secret, which is only valid for this one connection. The mathematics makes it possible
+   to do that without somebody who reads along finding out what it is.
+3. With that secret, each message is scrambled so that nobody else can read it (this is called
+   **encryption**), and it gets a **check number**, calculated from the message, its place in the row and the
+   secret.
+
+If somebody changes a message on the way, or sends an old one again, the check number is wrong. They can't
+calculate the right one, because they don't have the secret. The receiver then closes the connection.
+
+On a website, usually only the website shows a certificate; it doesn't know who you are. We use the variant
+in which **both** do so, called *mutual TLS* or **mTLS**:
 
 ```mermaid
 sequenceDiagram
   participant D as Scoring device
   participant B as Broker
   D->>B: I want to connect
-  B->>D: My certificate: openpiste.local, with proof that it is mine
-  Note over D: Signed by our CA?<br>Then this is the real broker
-  D->>B: My certificate: apparatus-07, with proof that it is mine
-  Note over B: Signed by our CA? Not expired?<br>Not withdrawn? Then come in
+  B->>D: My certificate: openpiste.local,<br>and proof that it is mine
+  Note over D: Signed by our CA?<br>Then this is our broker
+  D->>B: My certificate: apparatus-07,<br>and proof that it is mine
+  Note over B: Signed by our CA? Not expired?<br>Then come in
   Note over D,B: The tube is closed
   D->>B: piste 7, score: 5–3
   D->>B: piste 7, score: 6–3
 ```
 
-**For us this means:** the device proves its identity once, when it connects. After that it doesn't
-have to sign every score: whatever comes out of this tube was put in by apparatus-07, and hasn't been
-changed.
+**For us this means:** the device proves its identity once, when it connects. After that, whatever comes out
+of this tube was put in by apparatus-07, and hasn't been changed.
 
-It also means that nobody on the way can read what goes through. We don't need that for the scores, but
-we do for passwords (chapter 9).
+That nobody can read along is an extra. We don't need it for the scores, but we do for passwords
+(chapter 9).
 
-## 7. Are you allowed to do this? Roles
+## 7. Are you allowed to do this?
 
 **The situation.** The referee's phone is connected, and the broker knows for sure which one it is. Now it
 sends a touch for piste 7, as if it were the scoring device. Perhaps through a fault in the app, perhaps
@@ -328,8 +455,8 @@ because somebody has tampered with it.
 **What we would like** is a doorman who not only checks your passport, but also knows what you came to do:
 a caterer may enter the kitchen, but not the treasurer's office.
 
-**The solution** is a list of rules in the broker. Every note on the notice board has an address that says
-from what kind of device it comes:
+**The solution** is a list of rules in the broker, called an **access control list** or **ACL**. Every
+note on the notice board has an address that says from what kind of device it comes:
 
 ```
 openpiste / 7 / apparatus / score
@@ -357,7 +484,7 @@ those to the screens. Nobody can go around it, and other software doesn't have t
 **Why "any piste"?** Because scoring devices are moved during the day. If apparatus-07 only worked on
 piste 7, you couldn't replace a broken one quickly.
 
-## 8. How does a new device get in? Pairing
+## 8. How does a new device get in?
 
 **The situation.** You unpack a new scoring device. It has no certificate, and doesn't know our CA. The
 authenticator can give it one, but how does it know that this request comes from your new device and not
@@ -366,9 +493,10 @@ from the laptop in the stands? Everything we have so far depends on a certificat
 **What we need** is somebody who can vouch for it. That is the organiser, who is standing in front of it.
 A person sees what no computer can: this is really our device.
 
-**The solution** is a code that connects the two. The organiser gets it from the authenticator and types
-it into the device. Only the device in front of the organiser then knows the code. This is called
-**pairing**, as you may know it from Bluetooth headphones.
+**The solution** is a code that connects the two. The authenticator has a web page for the organiser, the
+**pairing page**. It shows a code, and the organiser types that into the device. Only the device in front
+of the organiser then knows the code. This is called **pairing**, as you may know it from Bluetooth
+headphones.
 
 ```mermaid
 sequenceDiagram
@@ -403,7 +531,7 @@ organiser confirms it. But then the code is visible to everybody *before* it has
 somebody else could use it.
 
 **How does the device know that this is the real authenticator?** At that moment it doesn't: this is the
-only weak moment. To check it, the pairing page shows a short number that belongs to our CA, its
+only weak moment. For this check, the pairing page shows a short number that belongs to our CA, its
 **fingerprint**. The scoring device shows the number of the CA it received. If the two are the same, all is
 well.
 
@@ -413,13 +541,14 @@ well.
 a certificate too, but a web page has no practical way of using one. That is a restriction of browsers,
 not of ours.
 
-**The solution** is the second best: each phone gets its own user name and a long random password. We saw
-three weaknesses of passwords in chapter 4. This is what we do about them:
+**The solution** is the second best: each phone gets its own user name and a long random password. In 4.1
+we saw that a password can be recorded when it is sent, and there are two more ways to lose it. This is what
+we do about them:
 
 | Weakness | What we do |
 |---|---|
 | Somebody listens in | The password only goes through a closed TLS tube |
-| It is stolen from the server | Only the authenticator and administrators can read it there; the broker keeps a scrambled version |
+| It is stolen from the server | Only the authenticator and administrators can read it there; the broker only keeps the result of a calculation with it, from which you can't get the password back |
 | A false broker receives it | The phone first checks the certificate of the broker. For that, our CA is installed on the phone once |
 
 **Pairing** is done with a QR code on the organiser's screen, which the phone scans. So nobody has to
@@ -430,7 +559,8 @@ as it has been scanned, and lock the phone when it isn't used. Because every pho
 you can always withdraw one without affecting the others. And even with that password, somebody can only
 write on scoresheets and never invent a touch: that is what the roles of chapter 7 are for.
 
-The specification calls devices with a certificate **Tier A** and those with a password **Tier B**.
+The OpenPiste specification, the rules that all manufacturers of these devices follow, calls devices with
+a certificate **Tier A** and those with a password **Tier B**.
 
 ## 10. A device is lost. Now what?
 
@@ -442,9 +572,9 @@ valid for months.
 they look fine.
 
 **The solution** is the **certificate revocation list**, or **CRL**: a list of serial numbers. On the
-pairing page you click "Revoke" next to the lost device. The authenticator adds its number to the list and
-gives the new list to the broker. The broker looks at it every time a device connects. Only that one
-device is refused; the others don't notice anything.
+pairing page you click "Revoke" next to the lost device. The authenticator adds its number to the list
+and gives the new list to the broker. Besides the checks of chapter 5, the broker now also looks at this
+list every time a device connects. Only that one device is refused; the others don't notice anything.
 
 Two things about it can surprise you.
 
@@ -487,7 +617,7 @@ And the others?
 
 | The question | Our answer | Technique |
 |---|---|---|
-| Who are you? | Every device has its own key and certificate | Key pair, certificate, CA |
+| Who are you? | It answers a new challenge with its own key, and its certificate shows whose key that is | Challenge-response, key pair, certificate, CA |
 | Are you allowed to do this? | Rules for each role, in the broker | Access control list (ACL) |
 | Changed on the way? | A closed tube between device and broker | TLS |
 | Can others read it? | Yes, except passwords and keys | TLS for the password |
@@ -503,7 +633,7 @@ websites. We chose them because inventing your own security almost always goes w
 |---|---|
 | reads along on the WiFi | They see scores, which are public. No private keys: those are never sent |
 | copies the certificate of apparatus-07 | Useless without its private key |
-| changes a score on its way from a paired device | It is noticed, and the connection is closed |
+| changes a score on its way from a paired device (one with a certificate) | It is noticed, and the connection is closed |
 | makes their own CA and certificates | The broker refuses them |
 | sets up a false broker | A paired device refuses it |
 | tries out pairing codes | After ten wrong ones, all open codes are cancelled |
@@ -512,7 +642,7 @@ websites. We chose them because inventing your own security almost always goes w
 | photographs a referee's QR code | They can write on scoresheets until you withdraw that password |
 | steals a paired scoring device | They can use it until you withdraw its certificate, so do that at once |
 | steals the server | They have the key of the CA, and can do everything. Make a new CA and pair every device again |
-| steals a backup of the authenticator | It is encrypted. Without its password it is of no use |
+| steals a backup of the authenticator | It is encrypted (scrambled). Without its password it is of no use |
 | disturbs the WiFi signal | Nothing in this document helps against that. Use a cable where you can |
 | acts as a scoring device **without any certificate** | **Today that still works.** See the next chapter |
 
@@ -546,18 +676,22 @@ If a document about security only lists strong points, don't trust it. This is w
 | Broker | The notice board: passes on all messages. Ours is a program called Mosquitto | 1 |
 | CA | Certificate authority: the passport office | 5 |
 | Certificate | The passport of a device: its name and public key, signed by the CA | 5 |
+| Challenge-response | Proving that you have a secret by answering a new question each time, without giving the secret away | 4 |
 | CMS | The competition management software | 1 |
 | Confidentiality | Others can't read it | 3 |
 | CRL | Certificate revocation list: the certificates that no longer count | 10 |
 | CSR | Certificate signing request: a device's application for a certificate | 8 |
+| Digital signature | A number calculated from a text with a private key. It shows who issued the text and that nobody has changed it | 5 |
+| Encryption | Scrambling a message so that only the receiver can read it | 6 |
 | Fingerprint | A short number that identifies one certificate | 8 |
 | Integrity | Nobody has changed it | 3 |
 | MQTT | The language in which devices and broker talk | 1 |
 | mTLS | TLS in which both sides show a certificate | 6 |
 | Pairing, provisioning | Giving a new device its certificate or password | 8 |
-| Private / public key | Two numbers that belong together: one signs, the other checks | 4 |
+| Private / public key | Two numbers that belong together: with one you calculate a response or signature, with the other you can only check it | 4 |
 | Revoke | Withdraw a certificate or password | 10 |
 | Role | The kind of device: `apparatus`, `remote`, `var` (video referee), `scoresheet`, `software` | 7 |
+| Server | The computer on which the broker and the authenticator run | 1 |
 | TLS | The closed tube, as in `https` | 6 |
 | Topic | The address of a message, such as `openpiste/7/apparatus/score` | 7 |
 
