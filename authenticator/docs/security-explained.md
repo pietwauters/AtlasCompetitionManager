@@ -803,12 +803,13 @@ flowchart LR
 If the phone has an app with a certificate, it works in the same way.
 
 If it uses a web page with a password, it is simpler. For passwords, the broker does have a list of who may come
-in. The password is taken off that list, and it no longer works.
+in. The password is taken off that list, and it no longer works. That takes one extra command on the server:
+see [the second document](security-components.md#93-a-lost-phone-with-a-password).
 
 ### 10.6 What you have to know about it in practice
 
 **A device that is connected at that moment stays connected.** The broker checks the list when a device comes in,
-not afterwards. [The second document](security-components.md#6-what-happens-when) explains how to take away its
+not afterwards. [The second document](security-components.md#92-if-it-is-connected-at-that-moment) explains how to take away its
 rights at once.
 
 **The broker must have a recent list.** Suppose that the authenticator can't deliver new lists because of a fault.
@@ -929,7 +930,7 @@ certificate or password.
 | the CA itself | 825 days | make a new CA, and pair **every** device again |
 
 There is no warning in advance yet.
-[The second document](security-components.md#7-looking-after-it) tells how to check the dates.
+[The second document](security-components.md#112-what-expires-and-when) tells how to check the dates.
 
 ### 13.3 Smaller points
 

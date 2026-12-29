@@ -1,243 +1,416 @@
 # The parts and how they fit together
 
-Part 2 of [Security explained](security-explained.md), which explains the words used here. This
-part is for whoever installs or maintains the server, or wants to know why there are so many users
-and files. It describes the authenticator as a service on Linux.
+Part 2 of [Security explained](security-explained.md). Part 1 explains the ideas: challenge-response,
+certificates, the closed tube and the list of who may write what. This part shows what that looks like on the
+server: which programs run there, why there are so many users and files, and what to do when something doesn't
+work.
 
-1. [The parts](#1-the-parts)
-2. [The users](#2-the-users)
-3. [How Mosquitto decides](#3-how-mosquitto-decides)
-4. [The access rules](#4-the-access-rules)
-5. [The files](#5-the-files)
-6. [What happens when…](#6-what-happens-when)
-7. [Looking after it](#7-looking-after-it)
-8. [When something is refused](#8-when-something-is-refused)
+It is for whoever installs or looks after the server. The words of part 1 are used here without explaining them
+again; its [word list](security-explained.md#14-words-used) helps if you have forgotten one. Everything here
+is about a server with Linux.
 
-## 1. The parts
+1. [Three programs on one server](#1-three-programs-on-one-server)
+2. [The doors of the server](#2-the-doors-of-the-server)
+3. [Keeping the programs apart](#3-keeping-the-programs-apart)
+4. [Three kinds of users](#4-three-kinds-of-users)
+5. [How Mosquitto decides](#5-how-mosquitto-decides)
+6. [Who may write what](#6-who-may-write-what)
+7. [Room for new devices](#7-room-for-new-devices)
+8. [The files](#8-the-files)
+9. [Taking away access](#9-taking-away-access)
+10. [Starting, and replacing the server](#10-starting-and-replacing-the-server)
+11. [Looking after it](#11-looking-after-it)
+12. [When something is refused](#12-when-something-is-refused)
 
-Three programs run on the server, each separate from the others:
+## 1. Three programs on one server
+
+### 1.1 Three jobs
+
+On the server, three things have to be done:
+
+| Job | What is special about it |
+|---|---|
+| Pass on all messages, and check who may write | It has to run all day without interruption |
+| Run the competition: fencers, pools, results | It is large, changes often, and many people work with it |
+| Look after the private key of the CA, and make certificates with it | It does little, but that key must never leak |
+
+### 1.2 Why not one program?
+
+One program that does everything would be easier to install. But then a fault in any part of it is a fault in
+all. A mistake in the page with the results could make the key of the CA readable. And each time the
+competition software is restarted, all pistes would lose their connection.
+
+These jobs ask for opposite things, so each has its own program:
 
 ```mermaid
-flowchart TB
-  org["Organiser's browser"]
-  dev["Paired devices"]
-  tab["Tablets with<br>the scoresheet"]
-  newdev["New devices,<br>screens"]
-  subgraph server["The server, openpiste.local"]
+flowchart LR
+  subgraph server["The server"]
     auth["Authenticator<br>holds the CA"]
     mos["Mosquitto<br>the broker"]
-    cms["Competition software"]
-    auth -- "rules, passwords,<br>CRL" --> mos
-    cms -- "certificate" --> mos
+    cms["Competition<br>software"]
   end
-  org -- "pairing page" --> auth
-  dev -- "certificate" --> mos
-  tab -- "password" --> mos
-  newdev -- "nothing" --> mos
+  auth -- "who may come in,<br>who may write what" --> mos
+  cms <-- "messages, just like<br>any other device" --> mos
 ```
 
-The authenticator is also a client of Mosquitto, with its own certificate: that is how it receives
-the pairing requests.
-
-| Part | Its task | If it stops |
+| Program | Its job | If it stops |
 |---|---|---|
-| **Mosquitto** | Passes on messages and applies the rules | No data between pistes, software and screens. The scoring devices themselves keep working |
-| **Authenticator** | The CA, pairing, withdrawing; writes Mosquitto's rules | The competition continues, but nothing can be paired or withdrawn |
-| **Competition software** | Runs the competition. For Mosquitto it is a client like any other | Pistes stay connected |
+| **Mosquitto** | the broker | No messages between pistes, software and screens. The scoring devices themselves keep working |
+| **Authenticator** | the CA, pairing, withdrawing, and the lists for Mosquitto | The competition continues, but nothing can be paired or withdrawn |
+| **Competition software** (CMS) | the competition | The pistes stay connected |
 
-They are separate so that a fault in one can't become a fault in all. The competition software is
-large, changes often, and is used by many people. The CA's key is one small file that must never
-leak. They don't belong in the same program. The competition software can ask the authenticator
-only two things: "is there a second authenticator?" and "when does the CRL expire?" It can't pair,
-withdraw or see a password.
+### 1.3 What they have to do with each other
 
-### The doors
+As little as possible:
 
-A **port** is a numbered door of the server. Mosquitto calls an open one a *listener*.
+- **The authenticator and Mosquitto.** The authenticator writes the lists, and Mosquitto applies them. The
+  authenticator is also connected to Mosquitto itself, because the pairing requests of new devices arrive there.
+- **The competition software and Mosquitto.** For Mosquitto, the competition software is a device like any other,
+  with a certificate of its own.
+- **The competition software and the authenticator.** The software may ask two questions, so that it can
+  show a warning: "is there a second authenticator?" and "when does the list of withdrawn certificates expire?" It
+  can't pair or withdraw anything, and can't see any password.
 
-| Port | Door of | Who uses it | What you must show | Protected by TLS |
+## 2. The doors of the server
+
+### 2.1 Not everybody brings the same thing
+
+Part 1 showed that not everybody can prove who they are in the same way:
+
+- a paired device, or an app, has a **certificate**;
+- a web page, such as the scoresheet, has a **password**;
+- a screen, or a device that still has to be paired, has **nothing**.
+
+Mosquitto can't guess what it is going to get. The simplest solution is to give each its own entrance. At the
+entrance for certificates, whoever has none is sent away at once.
+
+### 2.2 Ports
+
+Such an entrance is called a **port**. It is simply a numbered door of the server. Mosquitto calls a door that it
+has opened a *listener*. These are the doors:
+
+| Port | Of | For whom | What you must show | Closed tube (TLS)? |
 |---|---|---|---|---|
-| 8883 | Mosquitto | paired devices, the CMS, the authenticator | a certificate from our CA | yes |
-| 9002 | Mosquitto | tablets with the scoresheet | user name and password, or nothing | yes |
+| **8883** | Mosquitto | paired devices, the competition software, the authenticator | a certificate of our CA | yes |
+| **9002** | Mosquitto | web pages that write, such as the scoresheet | a name and a password | yes |
 | 1883 | Mosquitto | new devices that want to pair, screens | nothing | no |
-| 9001 | Mosquitto | the same, for web pages | nothing | no |
-| 3444 | authenticator | the organiser's browser | the password of that page | yes |
+| 9001 | Mosquitto | web pages that only read | nothing | no |
+| **3444** | the authenticator | the organiser, for the pairing page | the password of that page | yes |
 
-9001 and 9002 speak the same language as the others, but packed so that a web page can use it.
+```mermaid
+flowchart LR
+  dev["Paired devices,<br>apps"] -- "certificate" --> p1
+  tab["Scoresheet<br>as a web page"] -- "password" --> p2
+  scr["Screens,<br>new devices"] -- "nothing" --> p3
+  org["Organiser's<br>browser"] -- "password of<br>the page" --> p4
+  subgraph server["The server"]
+    p1["8883"] --> mos["Mosquitto"]
+    p2["9002"] --> mos
+    p3["1883, 9001"] --> mos
+    p4["3444"] --> auth["Authenticator"]
+  end
+```
 
-## 2. The users
+Why do web pages have doors of their own? A web page can't use MQTT directly. It has to pack the messages in a
+form that browsers know, called *WebSockets*. Behind the door there is no difference.
 
-"User" has three meanings here, and that causes much of the confusion:
+At 9002 you also get in without a password. You can then do no more than at 1883. What that is, is in chapter 6.
 
-**A. Users of the server (Linux).** Each program runs as its own user, so that Linux keeps them
-apart. Nobody logs in as one of these.
+## 3. Keeping the programs apart
+
+### 3.1 The problem: they share one computer
+
+The three programs are separate, but they run on the same computer, with the same disk. The private key of the
+CA is a file on that disk. What stops the competition software from simply opening that file?
+
+### 3.2 Each program its own user
+
+Linux has a solution for this, meant for people who share a computer. Each has their own user account, and can't
+read the files of the others, unless that is allowed.
+
+We use this for programs. Each runs under its own user, although nobody ever logs in as that user:
+
+```mermaid
+flowchart LR
+  subgraph u1["user openpiste-auth"]
+    auth["Authenticator"]
+  end
+  subgraph u2["user mosquitto"]
+    mos["Mosquitto"]
+  end
+  subgraph u3["user of the CMS"]
+    cms["Competition<br>software"]
+  end
+  auth -- "may read" --> ca[("Private key<br>of the CA")]
+  mos -- "may not" --x ca
+  cms -- "may not" --x ca
+  style ca stroke:#c0392b,stroke-width:3px
+```
+
+So even if somebody finds a fault in the competition software and takes it over completely, they still can't
+reach the key of the CA.
 
 | Linux user | Is | May |
 |---|---|---|
-| `root` | the administrator, you with `sudo` | everything |
-| `openpiste-auth` | the authenticator | read the CA's key. Write in its own folder only, and run exactly one script as `root` |
-| `mosquitto` | the broker | read its own certificate, rules and list. Not the CA's key |
-| the CMS's user | the competition software | read its own certificate, and ask the authenticator the two questions |
+| `openpiste-auth` | the authenticator | read the key of the CA, and write in its own folder only |
+| `mosquitto` | the broker | read its own certificate and its lists |
+| the user of the CMS | the competition software | read its own certificate, and ask the authenticator the two questions of 1.3 |
+| `root` | the administrator: you, when you type `sudo` | everything |
 
-There is also a *group*, `openpiste-auth-admin`. It gives the CMS's user access to those two
-questions; other users don't get in.
+For the two questions there is also a *group*, `openpiste-auth-admin`. Only the user of the CMS is in it. Other
+programs on the server can't ask them.
 
-The **one script** needs an explanation. Only `root` may give Mosquitto a new CRL, but the
-authenticator has to be able to do so at any time, without somebody typing a password. So it
-may run one fixed script as `root`, `push-tier-a-crl.sh`, that does only this. The script belongs
-to `root`, so the authenticator can't change what it does.
+### 3.3 One exception: the script that runs as root
 
-**B. Users of the broker (names).** These have nothing to do with Linux. For Mosquitto, a user is
-just a name that appears in its rules:
+This separation causes one difficulty. The lists of Mosquitto belong to `root`, so the authenticator can't change
+them. That is what we want. But when you withdraw a stolen device at eight in the evening, the new list of
+withdrawn certificates has to get to Mosquitto at once, without an administrator.
 
-| Name at the broker | Is | Proves it with |
+We could make the authenticator `root`. Then a fault in it would open the whole server. So we allow it exactly
+one thing: it may start one fixed script as `root`, called `push-tier-a-crl.sh`. That script puts the list of
+withdrawn certificates in place, makes sure that Mosquitto uses it, and does nothing else. It belongs to `root`, so the
+authenticator can't change what is in it.
+
+The rules about who may write what are *not* included. Whoever can change those can open the whole system. So
+for that, an administrator is needed, with a command on the server.
+
+## 4. Three kinds of users
+
+The word "user" has now been used for programs on the server. But there are two other kinds, and mixing them up
+causes most of the confusion:
+
+| | Who are they? | Known to | Example |
+|---|---|---|---|
+| **Linux users** | the programs on the server | Linux | `openpiste-auth` |
+| **Names at the broker** | the devices and programs that send messages | Mosquitto | `apparatus-07` |
+| **People** | the organiser, the administrator | the pairing page, the server | you |
+
+They have nothing to do with each other. There is no Linux user `apparatus-07`, and Mosquitto has never heard of
+`openpiste-auth`.
+
+### 4.1 The names at the broker
+
+| Name | Is | Proves it with |
 |---|---|---|
 | `apparatus-01`, `-02`, … | a scoring device | certificate |
 | `remote-01`, … | a remote control | certificate |
 | `var-01`, … | a video referee system | certificate |
-| `scoresheet-01`, … | a scoresheet app that can use a certificate | certificate |
-| a random name per tablet | the scoresheet as a web page | password |
+| `scoresheet-01`, … | a scoresheet as an app | certificate |
+| a random name for each phone | a scoresheet as a web page | password |
 | `software-cms` | the competition software | certificate |
 | `authenticator` | the authenticator | certificate |
-| no name | anonymous: everybody else | nothing |
+| no name | everybody else. This is called *anonymous* | nothing |
 
-**C. People.**
+### 4.2 The people
 
-| Who | Logs in to | For |
+| Who | Where | For what |
 |---|---|---|
-| Organiser | the pairing page, `https://openpiste.local:3444`, with its one password | pairing and withdrawing |
-| Administrator | the server, with `sudo` | installing, backups, rules |
-| Users of the CMS | the competition software, with their own accounts | the competition; nothing to do with this document |
+| Organiser | the pairing page, `https://openpiste.local:3444`, with the one password of that page | pairing and withdrawing |
+| Administrator | the server itself, with `sudo` | installing, backups, changing the rules |
+| Users of the competition software | that software, with their own accounts | the competition. The authenticator doesn't know them |
 
-## 3. How Mosquitto decides
+The organiser and the administrator can of course be the same person.
 
-Mosquitto knows nothing about fencing, pistes or roles. It asks two simple questions: **what is
-your name?**, once for each connection, and **may this name write here?**, for every message.
+## 5. How Mosquitto decides
+
+### 5.1 Two questions
+
+Mosquitto is a general program, used all over the world. It knows nothing about fencing, pistes or scoring
+devices. It asks only two questions:
+
+1. **What is your name?** Once, when somebody connects.
+2. **May this name write here?** For every message.
+
+The whole of part 1 comes down to giving Mosquitto the right information for these two questions.
+
+### 5.2 What is your name?
+
+That depends on the door:
 
 ```mermaid
 flowchart TD
-  start(["A client connects"]) --> port{"Through<br>which door?"}
-  port -- "8883" --> c1{"A certificate<br>signed by our CA?"}
+  start(["Somebody connects"]) --> port{"Which door?"}
+  port -- "8883" --> c1{"A genuine certificate<br>of our CA?"}
   c1 -- no --> refuse["Refused"]
-  c1 -- yes --> c2{"Expired, or<br>on the CRL?"}
+  c1 -- yes --> c2{"Expired, or<br>withdrawn?"}
   c2 -- yes --> refuse
   c2 -- no --> name1["Name = the name<br>in the certificate"]
-  port -- "1883, 9001, 9002" --> p1{"A user name<br>given?"}
+  port -- "9002, 9001, 1883" --> p1{"Gives a name<br>and password?"}
   p1 -- no --> anon["No name:<br>anonymous"]
-  p1 -- yes --> p2{"Password<br>correct?"}
+  p1 -- yes --> p2{"Correct?"}
   p2 -- no --> refuse
-  p2 -- yes --> name2["Name = the<br>user name"]
-  name1 --> acl{"For every message:<br>may this name<br>write this topic?"}
-  name2 --> acl
-  anon --> acl
-  acl -- yes --> pass["Passed on<br>to all readers"]
-  acl -- no --> drop["Silently<br>dropped"]
+  p2 -- yes --> name2["Name = the<br>name given"]
 ```
 
-Note the last box. **The sender isn't told** that its message was dropped: to the sender it looks as
-if all is well. If a device is connected but its data doesn't arrive, think of this first.
+### 5.3 May this name write here?
 
-These settings make it happen. You find them in `/etc/mosquitto/mosquitto.conf`, and the last two
-in `conf.d/scoresheet-acl.conf`:
+From now on, it makes no difference how somebody proved their name. Mosquitto looks at the place where the
+message has to go, and at its rules:
+
+```mermaid
+flowchart LR
+  msg(["apparatus-07 writes to<br>openpiste/7/apparatus/score"]) --> acl{"Is there a rule<br>that allows this?"}
+  acl -- yes --> pass["Passed on<br>to all readers"]
+  acl -- no --> drop["Thrown away,<br>without a word"]
+  style drop stroke:#c0392b,stroke-width:3px
+```
+
+Note the last box. **The sender isn't told that its message was thrown away.** To the device, it looks as if all
+is well. So if a device is connected but its scores don't arrive, think of this first.
+
+### 5.4 Where you find this in the settings
+
+You normally don't have to change these: the installation does it. But if you look in
+`/etc/mosquitto/mosquitto.conf`, this is what you see. The last two are in `conf.d/scoresheet-acl.conf`.
 
 | Setting | In plain words |
 |---|---|
 | `listener 8883` | Open this door |
-| `certfile`, `keyfile` | The broker's own certificate and private key |
-| `cafile` | The CA whose signature counts |
-| `require_certificate true` | No certificate, no entry |
-| `use_identity_as_username true` | The name in the certificate is the user's name |
+| `certfile`, `keyfile` | The certificate and private key of the broker itself |
+| `cafile` | The certificate of the CA that we trust |
+| `require_certificate true` | At this door: no certificate, no entry |
+| `use_identity_as_username true` | The name in the certificate is the name of the sender |
 | `crlfile` | The list of withdrawn certificates |
-| `allow_anonymous true` | On the other doors: you may come in without a name |
-| `password_file` | User names with (scrambled) passwords |
-| `acl_file` | Who may write what |
+| `allow_anonymous true` | At the other doors: you may come in without a name |
+| `password_file` | The names and (unreadable) passwords |
+| `acl_file` | The rules: who may write what |
 
-`use_identity_as_username` is the bridge between the two worlds: it turns a certificate into a
-name, and names are what the rules are about.
+## 6. Who may write what
 
-## 4. The access rules
+### 6.1 How a rule is written
 
-The rules are in `/etc/mosquitto/acl.conf`. The authenticator writes this file, so don't edit it:
-your changes would be lost. In short, it says:
+The rules are in one file, `/etc/mosquitto/acl.conf`. For apparatus-07 it says:
 
 ```
-# 1. for everybody, with or without a name
+user apparatus-07
+topic write openpiste/+/apparatus/#
+```
+
+The second line is a topic with two special characters. `+` means "anything in this one place", and `#` means
+"everything that follows". So it says: *apparatus-07 may write, for any piste, everything that a scoring device
+has to say.* For example `openpiste/7/apparatus/score`, or `openpiste/12/apparatus/clock`.
+
+The authenticator makes this file. Don't change it yourself: the next time it is made, your changes are gone.
+
+### 6.2 The three parts of the file
+
+**For everybody,** with or without a name: read everything, and ask to be paired.
+
+```
 pattern read #
 pattern write openpiste/_system/provision/request
+```
 
-# 2. for clients without a name
+**For somebody without a name.** These lines are the "open" system of
+[chapter 7.5 of part 1](security-explained.md#75-how-strict-somebody-has-to-choose): scoring devices, remote controls
+and video systems may write without a certificate.
+
+```
 topic write openpiste/+/apparatus/#
 topic write openpiste/+/remote/#
 topic write openpiste/+/var/#
-
-# 3. for one name each
-user apparatus-07
-topic write openpiste/+/apparatus/#
-
-user software-cms
-topic write openpiste/+/software/#
-
-user authenticator
-topic write openpiste/_system/authenticator/#
 ```
 
-A topic is an address with parts: `openpiste/7/apparatus/clock` is the clock of the scoring device
-on piste 7. `+` stands for any one part and `#` for all the rest. So
-`openpiste/+/apparatus/#` means: on any piste, everything of a scoring device.
+Whether these lines are there should be a choice of whoever sets up the broker. **That choice still has to be
+built:** at the moment they are always there. (There are also two such lines for experimental extensions of the
+ESP32 scoring device.)
 
-This gives:
+**For each name,** one place where it may write, as for apparatus-07 above.
 
-| May write → | `apparatus` | `remote` | `var` | `scoresheet` | `software` | pairing request | pairing answer |
+### 6.3 The result
+
+| | `apparatus` | `remote` | `var` | `scoresheet` | `software` | ask to be paired | answer to that |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Scoring device | ✓ | | | | | ✓ | |
 | Remote control | | ✓ | | | | ✓ | |
-| Video referee | | | ✓ | | | ✓ | |
+| Video referee system | | | ✓ | | | ✓ | |
 | Scoresheet | | | | ✓ | | ✓ | |
 | Competition software | | | | | ✓ | ✓ | |
 | Authenticator | | | | | | ✓ | ✓ |
-| **Anonymous** | **✓ (!)** | **✓ (!)** | **✓ (!)** | | | ✓ | |
+| Anonymous, in an open system | ✓ | ✓ | ✓ | | | ✓ | |
+| Anonymous, with only paired devices | | | | | | ✓ | |
 
-**The three (!) are block 2 above.** They let devices without a certificate write: the "open"
-system of [chapter 7.5](security-explained.md#75-how-strict-somebody-has-to-choose). Whether to have them is a
-choice for whoever sets up the broker, but that setting still has to be built: at the moment block 2 is always there. (There are
-also two such lines for experimental extensions of the ESP32 scoring device.)
+The last column matters: only the authenticator may answer a pairing request. Otherwise the laptop in the stands
+could hand out certificates of its own CA to new devices.
 
-Only a role is checked, not a piste: a paired scoring device could write for another piste. This
-is on purpose, because devices are moved between pistes.
+## 7. Room for new devices
 
-### Places prepared in advance
+### 7.1 The problem: a new name needs a new rule
 
-If every new device needed a new rule, the authenticator would have to change the rules during
-the competition, as `root`. Instead, the rules for `apparatus-01` to `apparatus-60` are there from
-the start: 60 places for each role, and 20 for `var`. Pairing only hands out the next free place.
-If they run out, `sudo openpiste-authenticator add-slots apparatus 20` makes more.
+You pair a new scoring device during the competition. It gets the name apparatus-08. But as long as there is no
+rule for apparatus-08, Mosquitto throws all its messages away. And in 3.3 we decided that only an administrator can
+change the rules. Do you need one for every new device?
 
-After a certificate is withdrawn, its place stays empty for a day. That way no new device gets a
-name that the old one may still be using.
+### 7.2 Names in advance
 
-## 5. The files
+No, because the rules are made before the devices exist. During the installation, there are already rules for
+`apparatus-01` to `apparatus-60`. Compare it with a cloakroom, where the numbered hooks are there before the
+visitors arrive. Pairing only means: this device gets the next free name.
 
-| File | What | Secret? | Who can read it |
-|---|---|---|---|
-| **`/var/lib/openpiste-authenticator/tls/ca.key`** | **the CA's private key** | **The most secret file of all** | `openpiste-auth` |
-| `…/tls/ca.crt` | the CA's certificate | No: every device gets it | everybody who needs it |
-| `…/tls/ca.crl` | the withdrawn certificates | No | |
-| `…/authenticator.db` | paired devices, codes, tablets' passwords | Yes | `openpiste-auth` |
-| `/etc/mosquitto/certs/server.key` | the broker's private key | Yes | `mosquitto` |
-| `/etc/mosquitto/acl.conf`, `passwd` | rules and scrambled passwords | Yes | `mosquitto` |
-| the CMS's folder: `software-client.key` | the CMS's private key | Yes | the CMS's user |
-| the CMS's folder: `server.key` | for the CMS's own `https` page | Yes | the CMS's user |
-| in each device | its own private key and certificate | Yes | that device |
+A name without a device does no harm, because nobody has a certificate for it.
 
-`root` can read all of them. The program itself is in `/opt/openpiste-authenticator` and belongs to
-`root`: the authenticator can run it, but not change it.
+| For | Prepared | Making more |
+|---|---|---|
+| scoring devices, remote controls, scoresheets as an app | 60 each | `sudo openpiste-authenticator add-slots apparatus 20` |
+| video referee systems | 20 | `sudo openpiste-authenticator add-slots var 10` |
+| scoresheets as a web page | none: make some first, a name and password for each phone | `sudo openpiste-authenticator add-credentials 10` |
 
-A `.key` is always secret and a `.crt` never is. If you remember one thing: **never e-mail or copy
-a `.key` file.** Use the encrypted backup.
+After a device has been withdrawn, its name isn't used for a day. It could still be connected under that name, and
+otherwise it would get its rights back together with the new device.
 
-## 6. What happens when…
+## 8. The files
 
-### …a certificate is withdrawn
+If you remember one thing: **a file that ends in `.key` is secret, and a file that ends in `.crt` never is.** The
+first is a private key, the second a certificate. Never e-mail or copy a `.key` file. Use the encrypted backup of
+chapter 10.
+
+### 8.1 Of the authenticator
+
+In the folder `/var/lib/openpiste-authenticator`. Only `openpiste-auth` can read it.
+
+| File | What | Secret? |
+|---|---|---|
+| **`tls/ca.key`** | **the private key of the CA** | **The most secret file of all** |
+| `tls/ca.crt` | the certificate of the CA | No: every device gets it |
+| `tls/ca.crl` | the list of withdrawn certificates | No |
+| `authenticator.db` | the paired devices, the codes, the passwords of the web pages | Yes |
+
+The program itself is in `/opt/openpiste-authenticator` and belongs to `root`. So the authenticator can run it, but
+not change it.
+
+### 8.2 Of Mosquitto
+
+In the folder `/etc/mosquitto`. The user `mosquitto` can read these.
+
+| File | What | Secret? |
+|---|---|---|
+| `certs/server.key` | the private key of the broker | Yes |
+| `certs/server.crt`, `certs/ca.crt`, `certs/ca.crl` | copies of the certificates and the list | No |
+| `acl.conf` | the rules of chapter 6 | It contains the names of the phones |
+| `passwd` | names and passwords, stored so that you can't read the passwords | Yes |
+
+### 8.3 Of the competition software
+
+In a folder of its own. Only the user of the CMS can read the keys.
+
+| File | What | Secret? |
+|---|---|---|
+| `software-client.key` | its private key. Whoever has it can act as the competition software | Yes |
+| `software-client.crt` | its certificate, `software-cms` | No |
+| `server.key` | for its own web pages with `https`: the same private key as that of the broker | Yes |
+
+### 8.4 In each device
+
+Its own private key and certificate, and the certificate of the CA.
+
+`root` can read everything on the server. No file permission helps against somebody who has the administrator's
+password, or who takes the disk home.
+
+## 9. Taking away access
+
+### 9.1 A lost device with a certificate
+
+You click "Revoke" on the pairing page. Now the script of 3.3 does its work:
 
 ```mermaid
 sequenceDiagram
@@ -246,74 +419,113 @@ sequenceDiagram
   participant S as The one script (root)
   participant M as Mosquitto
   O->>A: Revoke apparatus-07
-  Note over A: Adds its serial number<br>and signs a new CRL
-  A->>S: Install the new CRL
-  S->>M: Copies the file, says "read it again"
+  Note over A: puts its number on the list<br>and signs the new list
+  A->>S: Install the new list
+  S->>M: puts the file in place and says:<br>read it again
   Note over M: All other devices<br>stay connected
-  M-->>A: done
-  A-->>O: Withdrawn
 ```
 
-From then on, that certificate is refused for every new connection. If the device is connected at
-that moment, it stays so. To take its rights at once as well, run
-`sudo openpiste-authenticator crl` on the server. That also installs new rules, and other devices
-don't notice.
+From now on, the device can't connect any more.
 
-A tablet's password isn't on the CRL. To withdraw one, revoke it on the page and then run
-`sudo openpiste-authenticator acl` on the server.
+### 9.2 If it is connected at that moment
 
-### …the server starts
+Mosquitto only looks at the list when somebody connects. A device that is already connected stays connected and can
+still write. To stop that too, its rule has to go, and for that you need the administrator:
 
-The authenticator checks its own certificates and connects to Mosquitto. Unless another
-authenticator is active there, it immediately installs a new CRL and announces that it is ready. A second one,
-for example a restored copy on another machine, waits: two CAs in one competition would be chaos.
+```bash
+sudo openpiste-authenticator crl
+```
 
-### …the server is replaced
+This installs the list as well as new rules. The other devices don't notice.
 
-The backup holds the CA, the paired devices and the page's password, encrypted with a password you
-choose. After restoring it on another machine, that machine *is* the old one for every device: no
-new pairing. That is also why a backup and its password together are as sensitive as the server
-itself. Keep them apart.
+### 9.3 A lost phone with a password
 
-## 7. Looking after it
+The password is in a file of Mosquitto, and here too, only the administrator can change that. So there are two
+steps:
+
+1. "Revoke" on the pairing page. The page then tells you which command is needed.
+2. On the server: `sudo openpiste-authenticator acl`
+
+**The password works until you have done step 2.**
+
+## 10. Starting, and replacing the server
+
+### 10.1 When the server starts
+
+The authenticator checks its own certificates and connects to Mosquitto. It installs a new list of withdrawn
+certificates, so that the list is always recent, and tells everybody that it is there.
+
+But first it checks whether another authenticator is already active. That can happen if somebody has restored a
+backup on a second machine while the first is still running. With two of them, a device could be withdrawn on one and
+still be welcome on the other. So the second one waits, and shows a warning.
+
+### 10.2 When the server is broken
+
+Without the private key of the CA, you would have to pair every device again. So there is a backup:
+
+```bash
+sudo openpiste-authenticator backup
+```
+
+It contains the CA, the paired devices and the password of the pairing page. Because the key of the CA is in it, the
+file is encrypted, with a password that you choose.
+
+On a new machine, you put it back with `sudo openpiste-authenticator restore <file>`. For every device, that machine
+then *is* the old one, and nothing has to be paired again. Never switch the old one on again in the same network.
+
+This also means that somebody with both the backup and its password has everything. So keep the two in different
+places.
+
+## 11. Looking after it
+
+### 11.1 What to do when
 
 | When | What |
 |---|---|
-| After pairing or withdrawing devices | `sudo openpiste-authenticator backup`, and keep the file somewhere else |
-| A device is lost, or lent out | Withdraw its certificate on the pairing page |
+| After pairing or withdrawing devices | Make a backup, and keep it somewhere else |
+| A device or phone is lost | Withdraw it (chapter 9) |
 | Before each season | Check the dates below |
-| Suspicion that the CA's key has leaked | A new CA. Every device then has to be paired again |
+| You think the key of the CA has leaked | Make a new CA, and pair every device again |
 
-| Valid for | What | Renewal |
+### 11.2 What expires, and when
+
+Every certificate has an expiry date. Some are renewed automatically, others you have to renew yourself. There is
+no warning in advance yet:
+
+| What | Valid for | Renewing |
 |---|---|---|
-| 5 minutes | a pairing code | make a new one |
-| 180 days | the CRL | automatic, weekly and at every start |
-| 398–400 days | the authenticator's own certificates | automatic |
-| 400 days | a device's certificate | pair it again |
-| 400 days | the competition software's certificate | `sudo openpiste-authenticator issue-cms`, then restart that software |
-| 825 days | the broker's certificate | `sudo openpiste-authenticator server-cert`; restarts the broker |
-| 825 days | the CA itself | a new CA, and pair every device again |
+| the list of withdrawn certificates | 180 days | automatic, every week and at each start |
+| the authenticator's own certificates | 398–400 days | automatic |
+| the certificate of a device | 400 days | **you:** pair it again. You don't have to withdraw it first |
+| the certificate of the competition software | 400 days | **you:** `sudo openpiste-authenticator issue-cms`, and follow the instructions it shows |
+| the certificate of the broker | 825 days | **you:** `sudo openpiste-authenticator server-cert`. All pistes are disconnected for a moment, and the competition software has to be restarted if it uses this certificate |
+| the certificate of the CA | 825 days | **you:** a new CA, and pair every device again |
 
-To see when the CA expires:
+To see until when the CA is valid:
 
 ```bash
 sudo openssl x509 -enddate -noout -in /var/lib/openpiste-authenticator/tls/ca.crt
 ```
 
-## 8. When something is refused
+## 12. When something is refused
+
+### 12.1 Find the cause
 
 | What you see | Most likely |
 |---|---|
-| One paired device can't connect | Its certificate was withdrawn or has expired. Pair it again |
-| **All** paired devices can't connect | The CRL has expired, the server's clock is wrong, or a certificate of the server or the CA has expired (section 7). Try `sudo openpiste-authenticator crl` first |
-| A device is connected, but its data doesn't arrive | An access rule: wrong role, or its rights were taken away |
-| Pairing: "invalid or expired code" | Older than 5 minutes, already used, or issued for another role |
-| A browser warns about the certificate | The CA hasn't been installed on that tablet or computer |
+| **One** paired device can't connect | Its certificate has been withdrawn or has expired. Pair it again |
+| **All** paired devices can't connect | The list of withdrawn certificates has expired, the clock of the server is wrong, or the certificate of the broker or the CA has expired (11.2). First try `sudo openpiste-authenticator crl` |
+| A device is connected, but its scores don't arrive | There is no rule that allows it (5.3): the wrong role, or its rights have been taken away |
+| Pairing says "invalid or expired code" | The code is older than 5 minutes, has already been used, or is for another kind of device |
+| A phone or browser warns about the certificate | Our CA hasn't been installed on it yet |
 
-The logs name the device by its place, such as `apparatus-07`; the pairing page shows which device
-that is:
+### 12.2 Look in the logs
+
+Both programs write down what happens. On the server:
 
 ```bash
 sudo journalctl -u openpiste-authenticator -n 50
 sudo tail -n 50 /var/log/mosquitto/mosquitto.log
 ```
+
+The logs use the names at the broker, such as `apparatus-07`. The pairing page shows which device that is.
