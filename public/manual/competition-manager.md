@@ -643,7 +643,7 @@ Once a weapon/gender/phase combination has at least 4 completed bouts logged, At
 
 ## 9. User Accounts and Access
 
-Atlas uses a role-based login system. Different roles are allowed to do different things. Everyone on the local network can read all public data without logging in — login is only required to make changes.
+Atlas uses a role-based login system. Different roles are allowed to do different things. Without logging in, people on the local network can only see what is meant for the public: the results, the hall screens and the scoresheet of a piste. Everything else needs a login, also just to look at it.
 
 ---
 
@@ -653,12 +653,12 @@ There are four roles, in ascending order of authority:
 
 | Role | Typical person | What they can do |
 |---|---|---|
-| **Referee** | Bout referee | Read all data. Enter and confirm bout scores. |
-| **Assistant** | Entrance desk staff | Everything a Referee can do, plus: check in competitors, correct people and club records. |
+| **Referee** | Bout referee | Nothing more than the public, for now. Card reasons are recorded on the paired e-scoresheet, which needs no login. |
+| **Assistant** | Entrance desk staff | Check in fencers and referees, correct people and club records. Nothing else. |
 | **Director** | Competition director | Everything an Assistant can do, plus: create and manage competitions, phases, pools, and bouts; manage strips; build strip pipelines. |
-| **Admin** | System administrator | Everything a Director can do, plus: configure and connect the MQTT broker; create, delete, and manage user accounts. |
+| **Admin** | System administrator | Everything a Director can do, plus: open the Admin page, configure and connect the MQTT broker; create, delete, and manage user accounts. |
 
-**Public (not logged in):** anyone on the local network can view all pools, results, tableaux, and schedules without a login. No login is required to follow the competition.
+**Public (not logged in):** the results, the hall screens with the fencers' and officials' schedules, and the scoresheet of each piste through its QR code. These pages never show dates of birth. All other pages lead to the login.
 
 The hierarchy is strict: a Director can do everything an Assistant and Referee can do; an Admin can do everything a Director can do. There is no way to grant a narrower set of permissions within a role.
 
@@ -671,7 +671,7 @@ All roles use **QR code + PIN** to log in:
 1. Open `/login.html` or scan your accreditation badge QR code.
 2. The QR code pre-fills your username in the login form — you only need to enter your PIN.
 3. Enter your 6-digit PIN and press **Login**.
-4. Your session lasts 12 hours. After that you will need to log in again.
+4. Your session lasts 12 hours. After that you will need to log in again: the page you are on takes you to the login, and back afterwards.
 
 **The first time on a device,** install the certificate. Atlas shows how when you click **Sign in**. After that, it takes you to the secure address `https://openpiste.local:3443` by itself. If your browser still warns about the certificate there, don't type your PIN: the page may come from somebody else.
 

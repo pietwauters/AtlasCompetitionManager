@@ -22,7 +22,7 @@ if (embedded) {
     // The page's own links are relative, so its address has to end in a slash.
     if (req.method === 'GET' && req.originalUrl.split('?')[0] === req.baseUrl) return res.redirect(`${req.baseUrl}/`);
     return embedded.Page.embedded(req, res, {
-      operator: req.session.user.username, home: '/admin.html', commands: COMMANDS,
+      operator: req.session.user.username, home: req.session.user.role === 'admin' ? '/admin.html' : '/', commands: COMMANDS,
     }).catch(next);
   });
 } else {

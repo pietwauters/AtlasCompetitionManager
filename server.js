@@ -12,6 +12,7 @@ migrate();
 
 const Settings    = require('./services/settings');
 const auth        = require('./middleware/auth');
+const access      = require('./middleware/access');
 const sessions    = require('./middleware/sessions');
 const OPP2        = require('./lib/opp2Client');
 const AuthenticatorLink = require('./lib/authenticatorLink');
@@ -41,11 +42,17 @@ app.use(auth.attach);
 app.use(auth.requirePinChange);
 app.get(['/login.html', '/change-pin.html'], auth.onlySafe);
 
-app.use(express.static(path.join(__dirname, 'public')));
+// Open to everybody. All other pages come at the end of this file, behind the login.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+for (const page of access.OPEN_PAGES) app.get(`/${page}`, (req, res) => res.sendFile(page, { root: PUBLIC_DIR }));
+for (const dir of access.OPEN_FOLDERS) app.use(`/${dir}`, express.static(path.join(PUBLIC_DIR, dir)));
+app.get('/favicon.ico', (req, res) => res.redirect('/img/atlas-favicon.svg'));
+app.get('/scoresheet.html', (req, res) => // its name before 2026-12-30, on printed QR codes
+  res.redirect(`/watch-scoresheet.html${new URL(req.originalUrl, 'http://localhost').search}`));
 
 // Standalone e-scoresheet PWA — self-contained, no Atlas session/auth
 // dependency, deliberately kept out of public/ (see docs/e-scoresheet-standalone-design.md).
-app.use('/escoresheet', express.static(path.join(__dirname, 'escoresheet')));
+app.use('/escoresheet', auth.onlyHttps, express.static(path.join(__dirname, 'escoresheet')));
 
 // Public, unauthenticated, deliberately reachable over plain HTTP: a new
 // device has no reason yet to trust the HTTPS certificate this very CA
@@ -58,7 +65,15 @@ app.get('/ca.crt', (req, res) => {
 // Auth routes (public — no role required)
 app.use('/api/auth', require('./routes/auth'));
 
-// Middleware: pass GETs through; require a minimum role for mutations.
+app.use('/api/public', require('./routes/public'));
+app.use('/api/pair',   require('./routes/pair'));
+
+// Everything below needs a login, also for reading.
+app.use('/api', access.data);
+// Before /api/competitions, where every change needs a director.
+app.use('/api/competitions/:compId/checkin', auth.require('assistant'), require('./routes/checkin'));
+
+// Middleware: pass GETs through (access.data has checked those); a minimum role for mutations.
 function writeOnly(role) {
   return (req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
@@ -91,10 +106,7 @@ app.use('/api/backup',   auth.require('admin'), require('./routes/backup'));
 app.use('/api/users',    auth.require('admin'), require('./routes/users'));
 app.use('/api/wifi',     auth.require('admin'), require('./routes/wifi'));
 app.use('/api/fie',    writeOnly('director'), require('./routes/fieImport'));
-app.use('/api/pair',    require('./routes/pair'));
-// Must come after /api/pair — this mounts at the bare /api
-// prefix, so anything registered afterward would be caught (and, for
-// mutations, auth-gated) by it first.
+// Last: it mounts at the bare /api prefix, so it would catch anything registered after it.
 app.use('/api',        writeOnly('director'), require('./routes/teamMatches'));
 
 app.use('/authenticator', require('./routes/authenticator'));
@@ -103,6 +115,9 @@ app.get('/pairing.html', (req, res) => res.redirect('/authenticator/')); // its 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+app.get('/', access.home);
+app.use(access.page, express.static(PUBLIC_DIR, { index: false }));
 
 // Pages read every API answer as JSON; Express's own error page would leave them silent.
 app.use('/api', (err, req, res, next) => {
@@ -119,7 +134,7 @@ function listenHttp() {
   });
 }
 
-// Looking is possible over http, logging in only over https (docs/login-https-design.md).
+// The open pages also work over http, logging in only over https (docs/login-https-design.md).
 // So https comes first: once http answers, it has to know whether there is an https.
 // scripts/generate-tls-cert.sh makes the certificate; install.sh runs it.
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;

@@ -1,6 +1,6 @@
 # Atlas pages only after logging in
 
-Design, 2026-12-30, agreed the same day. It continues `login-https-design.md`, and replaces its rule "looking is allowed over
+Design, 2026-12-30, agreed and built the same day. It continues `login-https-design.md`, and replaces its rule "looking is allowed over
 `http`".
 
 ## 1. The problem
@@ -138,7 +138,8 @@ On a copy with its own database, never on the real one:
   screens and results with live updates, and the scoresheet of a piste, old address included.
 - An installation without a certificate, and `localhost`.
 
-The first two are added to the checks that run before each commit, if they are fast enough.
+The checks with a list of addresses are in `scripts/check-access.js`. It takes a few seconds, and is part of
+`check-architecture.sh`, which runs before each commit.
 
 On the Pi, Piet checks: a pool without logging in, the login from a tablet, a hall screen, and the QR code of a piste.
 
