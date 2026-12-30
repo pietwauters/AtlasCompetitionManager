@@ -5,7 +5,7 @@ const BrokerAccess           = require('../lib/brokerAccess');
 const { api: Authenticator } = require('../lib/authenticatorLink');
 const Settings               = require('../services/settings');
 const Pipeline               = require('../services/pipeline');
-const CardReason             = require('../services/cardReasons');
+const Card                   = require('../services/cards');
 const BoutDurationStandards  = require('../services/boutDurationStandards');
 const SSE                    = require('../lib/sse');
 const auth                   = require('../middleware/auth');
@@ -184,7 +184,7 @@ router.delete('/pipeline/slots/:id', (req, res) => {
 
 // Card reasons for the current bout on a piste (read by the scoresheet page)
 router.get('/piste/:pisteId/card-reasons', (req, res) => {
-  res.json(CardReason.findByPiste(req.params.pisteId));
+  res.json(Card.findByPiste(req.params.pisteId));
 });
 
 // Bout duration standards (defaults + observed averages)

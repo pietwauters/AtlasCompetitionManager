@@ -325,7 +325,8 @@ Each row shows:
 - Left fencer's name
 - Score input boxes
 - Right fencer's name
-- An undo button (↩)
+- The yellow, red and black cards of each fencer, as small marks (Y, R, B)
+- A **Cards** button and an undo button (↩)
 
 **To enter a score:** type the left fencer's score in the left box and press Tab, then type the right fencer's score in the right box. The result is saved as soon as you leave the field. The winning fencer's name turns green.
 
@@ -334,6 +335,15 @@ Each row shows:
 **Undo:** click the red **↩** button on any finished bout to clear its score and return it to pending. Only the most recent entry can be undone.
 
 Bouts can be entered in any order — you do not need to follow the printed bout sheet sequence.
+
+**Cards:** cards given on the scoring device appear by themselves. Click **Cards** to add one that is missing, or to change or withdraw one, also after the bout. Choose the fencer and the colour, and the reason if you know it. Point at a mark to see its reason.
+
+- A card does not change the score. For a red card, enter the score including the touch for the opponent.
+- A black card does not remove the fencer from the competition: Atlas does not do that yet.
+- A correction here is not shown on the scoring device or on the e-scoresheet.
+- Cards in team matches can't be entered yet.
+
+All cards in this list, also those without a reason, are counted in the FIE XML file.
 
 ---
 
@@ -445,6 +455,8 @@ Enter the left score and right score and click **Save score**. The winner advanc
 **Ties (overtime):** if both scores are equal, two buttons appear — click the fencer who won priority. The result is saved with equal scores and the selected fencer as winner.
 
 **Undo:** click **↩ Undo** on a finished bout to clear its score and the winner's advancement. This also clears any subsequent scores that depended on this bout (it removes the winner from the next round). Use this to correct a score entry mistake.
+
+**Cards:** click **Cards…** in the score panel. It works as in a pool, see 4.4.
 
 > Undo works through the tableau — if a fencer has already won their next bout, you must undo that result first before undoing the earlier one.
 

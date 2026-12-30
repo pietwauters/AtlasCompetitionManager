@@ -195,10 +195,12 @@
                         <div>
                           <div class="bout-row" :class="bout.winner_id===bout.left_id&&bout.winner_id?'winner':''">
                             <span class="bout-name" x-text="boutName(bout,'left')||'?'"></span>
+                            <template x-for="c in cardsOf(bout.id,'left')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template>
                             <span class="bout-score" x-show="bout.left_score!==null" x-text="bout.left_score"></span>
                           </div>
                           <div class="bout-row" :class="bout.winner_id===bout.right_id&&bout.winner_id?'winner':''">
                             <span class="bout-name" x-text="boutName(bout,'right')||'?'"></span>
+                            <template x-for="c in cardsOf(bout.id,'right')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template>
                             <span class="bout-score" x-show="bout.right_score!==null" x-text="bout.right_score"></span>
                           </div>
                         </div>
@@ -248,10 +250,12 @@
                                x-text="ord(bout.place_rank)+'–'+ord(bout.place_rank+1)+' place'"></div>
                           <div class="bout-row" :class="bout.winner_id===bout.left_id&&bout.winner_id?'winner':''">
                             <span class="bout-name" x-text="boutName(bout,'left')||'?'"></span>
+                            <template x-for="c in cardsOf(bout.id,'left')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template>
                             <span class="bout-score" x-show="bout.left_score!==null" x-text="bout.left_score"></span>
                           </div>
                           <div class="bout-row" :class="bout.winner_id===bout.right_id&&bout.winner_id?'winner':''">
                             <span class="bout-name" x-text="boutName(bout,'right')||'?'"></span>
+                            <template x-for="c in cardsOf(bout.id,'right')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template>
                             <span class="bout-score" x-show="bout.right_score!==null" x-text="bout.right_score"></span>
                           </div>
                         </div>
@@ -297,6 +301,7 @@
         <div style="display:flex;gap:.5rem;justify-content:center">
           <button class="success" @click="saveScore()"
                   :disabled="scoreLeft===''||scoreLeft===null||scoreRight===''||scoreRight===null">Save score</button>
+          <button @click="openCards(selected); selected=null" title="Add, change or withdraw a card">Cards…</button>
           <button @click="swapSides()" x-show="selected?.status!=='finished'"
                   title="Swap which side each fencer is on (FIE t.22)">⇄ Swap sides</button>
           <button @click="undoScore()" x-show="selected?.status==='finished'">↩ Undo</button>
@@ -330,6 +335,7 @@
 
 <script src="/js/nav.js"></script>
 <script defer src="/js/alpinejs.min.js"></script>
+<script src="/js/card-editor.js"></script>
 <script>
 function buildSeedPositions(T) {
   let slots = [1, 2], cur = 2;
@@ -349,6 +355,7 @@ function buildSeedPositions(T) {
 function app() {
   const phaseId = new URLSearchParams(window.location.search).get('id');
   return {
+    ...cardEditor(),
     phaseId, phase: null, comp: null,
     sections:    [],
     tableauSize: 0,
@@ -386,6 +393,7 @@ function app() {
         if (this.selected?.id === updated.id) this.selected = { ...this.selected, ...updated };
         this.computeFinalResults();
       });
+      es.addEventListener('cards-updated', () => this.loadCards(phaseId));
     },
 
     async load() {
@@ -400,6 +408,7 @@ function app() {
 
     async loadSections() {
       const data = await fetch('/api/phases/' + phaseId + '/sections').then(r => r.json());
+      await this.loadCards(phaseId);
       this.sections    = data.sections || [];
       this.tableauSize = data.tableauSize || 0;
 

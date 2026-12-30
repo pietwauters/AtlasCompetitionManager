@@ -145,6 +145,7 @@
 
         <span class="fencer-name" :class="{winner: bout.winner_id===bout.left_id}"
               x-text="bout.left_last+', '+bout.left_first"></span>
+        <span><template x-for="c in cardsOf(bout.id,'left')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template></span>
 
         <input class="score-input" type="number" min="0" max="99"
                :value="bout.left_score??''"
@@ -160,6 +161,7 @@
                @focus="$event.target.select()"
                :style="bout.winner_id===bout.right_id?'border-color:var(--clr-success)':''">
 
+        <span><template x-for="c in cardsOf(bout.id,'right')" :key="c.id"><span class="card-mark" :class="c.card" :title="cardTitle(c)" x-text="c.card[0].toUpperCase()"></span></template></span>
         <span class="fencer-name" :class="{winner: bout.winner_id===bout.right_id}"
               style="text-align:right"
               x-text="bout.right_last+', '+bout.right_first"></span>
@@ -175,6 +177,7 @@
           </select>
         </span>
 
+        <button @click="openCards(bout)" title="Add, change or withdraw a card">Cards</button>
         <button class="btn-undo" @click="swapSides(bout)" x-show="bout.status !== 'finished'"
                 title="Swap which side each fencer is on (FIE t.22)">⇄</button>
         <button class="btn-undo" @click="undo(bout)" title="Undo last score entry">↩</button>
@@ -184,10 +187,12 @@
   </div>
 </div>
 
+<script src="/js/card-editor.js"></script>
 <script>
 function app() {
   const poolId = new URLSearchParams(window.location.search).get('id');
   return {
+    ...cardEditor(),
     poolId, pool: null, bouts: [],
     notice: { text: '', error: false },
     pending: {},
@@ -201,6 +206,7 @@ function app() {
         const updated = JSON.parse(e.data);
         this.bouts = this.bouts.map(b => b.id === updated.id ? { ...b, ...updated } : b);
       });
+      es.addEventListener('cards-updated', () => this.loadCards(this.pool.phase_id));
     },
 
     async load() {
@@ -209,6 +215,7 @@ function app() {
       this.pool  = await r.json();
       this.bouts = this.pool.bouts || [];
       document.title = 'Atlas — Pool ' + (this.pool.pool_number || '');
+      await this.loadCards(this.pool.phase_id);
     },
 
     // ── Matrix computation ──────────────────────────────────────────────
@@ -309,6 +316,7 @@ function app() {
       const data = await r.json();
       if (!r.ok) { this.showNotice(data.error || 'Swap failed', true); return; }
       this.bouts = this.bouts.map(b => b.id === bout.id ? { ...b, ...data } : b);
+      await this.loadCards(this.pool.phase_id);
       this.showNotice('Sides swapped', false);
     },
 

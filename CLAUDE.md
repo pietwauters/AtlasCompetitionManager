@@ -663,9 +663,26 @@ Output validates against `docs/FIE_XML/competitionSchema-v20.xsd` (checked with 
   when every member shares one. Team DE = suite A (main) + suite B (bronze); each started
   relay is an `<Assaut>` whose scores are the match's running totals (5–3, 10–9 … 45–31,
   as in the spec's §7.2.13 example and Engarde's files), not that relay's own touches.
-  No team cards: `card_reasons` only links to individual `bouts`, not relays.
+  No team cards: `cards` only links to individual `bouts`, not relays.
 Not built: in-competition DNS/DNF/MED/EXC statuses (Atlas doesn't record them yet),
 `MatchesDeBarrage`, Italian relay (`TypeCompetition="I"`).
+
+### Cards — built 2026-12-30, not yet tested on the Pi
+One list per bout, table `cards` (migration 051, replaces `card_reasons`), shown and corrected on
+`pool.html` and `de.html` (`public/js/card-editor.js`, `/api/bouts/:id/cards`, director). The FIE
+export counts this list. Rules:
+- A device only says which cards it shows, not why that changed. `lib/pisteCards.js` keeps apart: a
+  card withdrawn by the referee (withdrawn here too), a new bout (old cards on the display don't
+  count), and a device that was away or a finished bout (cards stay). `on_device` marks a row the
+  device is showing, so a card withdrawn by an operator doesn't come back with the next message.
+- A card without a reason counts. The e-scoresheet's reason is added to the card that is there.
+- A card never changes the score. A withdrawn card stays in the table with `withdrawn_at`, and
+  every change is in `events` (`card.*`, with `by` for an operator).
+- In a team match `state.boutId` is a relay's id: never use it as a bout's id
+  (`individualBoutId` in `lib/opp2Client.js`). Until 2026-12-30 reasons and log entries from
+  team matches could end up at an unrelated individual bout.
+Open: cards of team relays, exclusion after a black card (ranking and tableau), telling the
+e-scoresheet about a correction (needs a spec change).
 
 ### Team competitions
 Built to a meaningful degree: `services/teamMatches.js`/`teamPhases.js`,
@@ -874,7 +891,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `server.js` | Entry point, route mounting, migration runner, OPP2 auto-connect |
 | `middleware/auth.js` | Role gate (`require(role)`) + `requirePinChange` (server-side forced-PIN-change enforcement, re-checked fresh from the DB every request) |
 | `db/migrator.js` | Runs pending `.sql` files on start |
-| `db/migrations/` | Numbered schema migrations (001–048) |
+| `db/migrations/` | Numbered schema migrations (001–051) |
 | `rules/` | JSON rule documents (pool-standard, de-standard, …) — see `docs/format-authoring-guide.md` for the full field reference |
 | `formats/` | Format shape files + `catalog.json` — see `docs/format-authoring-guide.md` |
 | `docs/format-authoring-guide.md` | Complete authoring reference: rule files → format shapes → catalog entries, with a worked end-to-end example |
@@ -912,7 +929,10 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `public/js/opp2-referee-schedule.js` | opp2.html Alpine mixin: by-referee Gantt view |
 | `public/js/opp2-flight-delays.js` | opp2.html Alpine mixin: move/swap suggestions when a late pool blocks a flight |
 | `services/settings.js` | Key/value settings (broker URL, enabled flag) |
-| `services/cardReasons.js` | Card reason persistence, incl. official attribution |
+| `services/cards.js` | The list of cards per bout, see "Cards" |
+| `lib/pisteCards.js` | Follows which cards the scoring device shows |
+| `lib/cardReasons.js` | Reasons an operator can choose, from the e-scoresheet's list |
+| `scripts/check-cards.js` | Checks the list of cards; runs in `check-architecture.sh` |
 | `public/opp2.html` | Pipeline builder, live piste status, piste + referee Gantt charts |
 | `public/referee-schedule.html` | By-piste / by-referee schedule views |
 | `docs/pi-image-quickstart.md` | Pi-image first-boot automation runbook — flash → boot → fully provisioned app/broker/NTP/Tier A stack, plus known-hardware-quirk troubleshooting |
