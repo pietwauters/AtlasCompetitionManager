@@ -131,8 +131,8 @@ password if the address of the broker starts with `wss://`. That stands for a cl
 At 9002 you also get in without a password. You can then do no more than at 1883. What that is, is in chapter 6.
 
 *The pairing page can also be part of the competition software, without a service of its own. Then it has no door 3444 and no
-password: you log in to the competition software. In that case, use the `https` address of that software, for the
-same reason.*
+password: you log in to the competition software. In that case, that software has to take
+care of the closed tube. Atlas only accepts a login at its `https` address.*
 
 ## 3. Keeping the programs apart
 

@@ -1,6 +1,6 @@
 # Logging in to Atlas only through the closed tube
 
-Design, 2026-12-30. Not built yet.
+Design, 2026-12-30. Built the same day, with both proposals of chapter 7.
 
 ## 1. The problem
 
@@ -69,12 +69,23 @@ page shows the address with the number as a second possibility, with an explanat
 3. **Redirects:** `login.html`, `change-pin.html` and every page that needs a login go to the same page on `https`. The QR code on a
    badge gets the `https` address. An old badge keeps working, because it is redirected.
 4. **Limiting attempts:** after ten wrong PINs for one account within ten minutes, one attempt per minute for that account. It is
-   per account, so that nobody can block all the others. Whoever is logged in stays logged in.
+   per account *and address*, so that somebody who guesses can't keep the user out. For one account, 100 wrong PINs from
+   all addresses together have the same effect. Whoever is logged in stays logged in.
 5. **A new session number at each login.**
 6. **`install.sh`** makes the certificate, and all addresses it shows for logging in become `https`. The same goes for the
    README, the Pi guide and the manual.
 
 Not included: turning off `http` completely. Screens, and devices that don't know our CA, need it.
+
+Found while building:
+
+- **The built-in scoresheet** (`scoresheet.html`) used the unencrypted port 9001, which a browser blocks on an `https` page.
+  There it now uses 9002.
+- **A certificate made by `install.sh` is at first only for `https`** (`data/tls/only-for-https`). Otherwise Atlas would also
+  use that CA at a broker that doesn't know it, and lose its connection. `install-broker-cert.sh` removes that mark.
+- **An old session never counts on `https`**, even if somebody copied its number: a session remembers how it was made.
+- **`login.html?next=…`** only leads to a page of Atlas itself. Before, a link made by somebody else could lead elsewhere after
+  the login.
 
 ## 6. How it is tested
 
@@ -88,7 +99,7 @@ On a copy with its own database, never on the real one:
 - guessing a PIN is slowed down, for that one account only;
 - `install.sh` twice in a row: the second time, it leaves the certificate alone.
 
-## 7. To decide
+## 7. Decided (as proposed)
 
 1. **An installation without a certificate:** keep working with a warning (proposed), or refuse to log in over the network
    until there is a certificate?

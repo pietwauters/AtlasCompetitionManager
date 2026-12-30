@@ -106,7 +106,9 @@ During installation an **admin account** is created automatically.
 The one-time PIN is printed at the end of the install output — save it before
 the terminal closes. You will be forced to change it on first login.
 
-Login page: `http://<pi-ip>:3001/login.html`
+Login page: `https://openpiste.local:3443/login.html`. Everybody can look over `http`, but logging in
+is only possible over `https`, so that nobody else on the network can read the PIN. First install
+the certificate on each device where somebody logs in: `http://<pi-ip>:3001/install-cert.html`.
 
 To reset a lost admin PIN:
 

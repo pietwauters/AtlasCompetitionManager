@@ -175,6 +175,10 @@ echo "========================================================"
 echo " AtlasCompetitionManager updated"
 echo " Version : $COMMIT"
 echo " Access  : http://$(hostname -I | awk '{print $1}'):3001"
+if [[ ! -f "$APP_DIR/data/tls/server.crt" ]]; then
+  echo "           !! No certificate: others on the network can read the PINs. Run"
+  echo "              ./scripts/generate-tls-cert.sh, and then: pm2 restart atlas"
+fi
 echo " Status  : pm2 status"
 echo " Logs    : pm2 logs atlas"
 if ! $IS_ROOT; then

@@ -6,14 +6,13 @@ const fs       = require('fs');
 const express  = require('express');
 const https    = require('https');
 const path     = require('path');
-const session  = require('express-session');
 const { migrate } = require('./db/migrator');
 
 migrate();
 
 const Settings    = require('./services/settings');
-const SQLiteStore = require('./lib/sessionStore');
 const auth        = require('./middleware/auth');
+const sessions    = require('./middleware/sessions');
 const OPP2        = require('./lib/opp2Client');
 const AuthenticatorLink = require('./lib/authenticatorLink');
 console.log(`[authenticator] mode: ${AuthenticatorLink.mode}`);
@@ -37,15 +36,10 @@ app.use(unlessImport(express.json()));
 app.use(express.urlencoded({ extended: false }));
 app.use(unlessImport(express.text({ type: ['text/csv', 'text/plain'] })));
 
-app.use(session({
-  store:             new SQLiteStore(),
-  secret:            process.env.SESSION_SECRET || 'dev-secret-change-in-production',
-  resave:            false,
-  saveUninitialized: false,
-  cookie:            { httpOnly: true, sameSite: 'lax', maxAge: 12 * 60 * 60 * 1000 },
-}));
+app.use(sessions);
 app.use(auth.attach);
 app.use(auth.requirePinChange);
+app.get(['/login.html', '/change-pin.html'], auth.onlySafe);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -119,25 +113,33 @@ app.use('/api', (err, req, res, next) => {
   res.status(status).json({ error });
 });
 
-app.listen(PORT, () => {
-  console.log(`Atlas Competition Manager — http://localhost:${PORT}`);
-});
+function listenHttp() {
+  app.listen(PORT, () => {
+    console.log(`Atlas Competition Manager — http://localhost:${PORT}`);
+  });
+}
 
-// HTTPS is additive, not a replacement — existing HTTP-based workflows on the
-// LAN are untouched. It exists because the e-scoresheet PWA's service worker
-// only registers in a secure context (see docs/e-scoresheet-standalone-design.md).
-// Run ./scripts/generate-tls-cert.sh once to create the certificate.
+// Looking is possible over http, logging in only over https (docs/login-https-design.md).
+// So https comes first: once http answers, it has to know whether there is an https.
+// scripts/generate-tls-cert.sh makes the certificate; install.sh runs it.
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
 const TLS_DIR = path.join(__dirname, 'data', 'tls');
+let httpsServer = null;
 try {
-  const httpsOptions = {
+  httpsServer = https.createServer({
     key:  fs.readFileSync(path.join(TLS_DIR, 'server.key')),
     cert: fs.readFileSync(path.join(TLS_DIR, 'server.crt')),
-  };
-  https.createServer(httpsOptions, app).listen(HTTPS_PORT, () => {
-    app.locals.httpsPort = HTTPS_PORT;
-    console.log(`Atlas Competition Manager — https://openpiste.local:${HTTPS_PORT}`);
-  });
+  }, app);
 } catch (err) {
-  console.log('[TLS] No certificate found — HTTPS not started. Run ./scripts/generate-tls-cert.sh to enable it.');
+  console.warn(`[TLS] No usable certificate (${err.message}): no HTTPS, so others on the network can read the PINs.`);
+  console.warn('[TLS] Run ./scripts/generate-tls-cert.sh and restart Atlas.');
+}
+if (httpsServer) {
+  httpsServer.listen(HTTPS_PORT, () => {
+    app.locals.httpsPort = Number(HTTPS_PORT);
+    console.log(`Atlas Competition Manager — https://openpiste.local:${HTTPS_PORT}`);
+    listenHttp();
+  });
+} else {
+  listenHttp();
 }

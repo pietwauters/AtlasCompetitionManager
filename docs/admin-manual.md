@@ -161,9 +161,15 @@ piece was already handled some other way:
 
 ### 4.2 HTTPS / TLS certificates
 
-Needed for the e-scoresheet PWA (service workers only register in a secure context)
-and for the MQTT broker's TLS listeners (8883, 9002). Two separate scripts because the
+Needed for logging in (over the network that is only possible over HTTPS, see
+`docs/login-https-design.md`), for the e-scoresheet PWA (service workers only register in a
+secure context) and for the MQTT broker's TLS listeners (8883, 9002). Two separate scripts because the
 broker may or may not be the same machine as Atlas.
+
+`install.sh` does step 1 when there is no certificate yet, and step 2 when Mosquitto on the same
+machine has no encrypted ports yet. An older installation without a certificate keeps working, but
+its login page warns that others can read the PIN: run step 1 and restart Atlas. On the machine
+itself, `http://localhost:3001` always accepts a login.
 
 **Step 1 — generate the CA + Atlas's own HTTPS certificate** (run on the machine
 running Atlas):
@@ -435,7 +441,7 @@ that document. A change to the wire protocol is a pull request against
 
 | Variable | Default | Notes |
 |---|---|---|
-| `PORT` | `3001` | Plain HTTP port |
+| `PORT` | `3001` | Plain HTTP port: looking only, no login |
 | `HTTPS_PORT` | `3443` | HTTPS port — only listens if `data/tls/server.{key,crt}` exist (§4.2) |
 | `SESSION_SECRET` | random | Signs the login cookies. Made by `install.sh`; after changing it, everybody has to log in again |
 

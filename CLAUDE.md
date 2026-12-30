@@ -813,6 +813,12 @@ every commit.
 
 ### 4. Security
 - Authentication: fully wired — session-based PIN login, roles: `admin` / `director` / `assistant` / `referee`
+- **Logging in only over HTTPS** (`docs/login-https-design.md`, 2026-12-30): over plain http there is
+  no session at all, `/login.html` leads to `/secure-login.html`, and pages can only be looked at.
+  Exceptions: the machine itself (localhost), and an installation without a certificate, where the
+  login page warns. `middleware/auth.js` (`isPrivate`, `isSafe`), `middleware/sessions.js` (two
+  cookies; `__Host-atlas` on https). Wrong PINs are limited in `lib/loginLimiter.js`. A page that
+  connects to the broker needs `wss://…:9002` on https: a browser blocks `ws://` there
 - GET requests are public; mutations are gated per route (`writeOnly(role)` in `server.js`)
 - OPP2/MQTT config and user management require `admin`; phase/bout scoring requires `director`
 - Install creates an `admin` account with a one-time PIN, forced change on first login —

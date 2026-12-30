@@ -137,6 +137,32 @@ fi
 chmod 600 "$APP_DIR/.env"
 
 # ---------------------------------------------------------------------------
+# 5a. The certificate for HTTPS: without it, others on the network can read the PINs
+#     (docs/login-https-design.md). Only when there is none. As a service, the
+#     authenticator makes it (scripts/install-authenticator-service.sh).
+# ---------------------------------------------------------------------------
+if [[ ! -f "$APP_DIR/data/tls/server.crt" || ! -f "$APP_DIR/data/tls/server.key" ]] \
+   && [[ -z "${ATLAS_SKIP_CERTIFICATE:-}" && ! -x /usr/local/sbin/openpiste-authenticator ]]; then
+  echo "==> Making the certificate for HTTPS"
+  sudo -u "$APP_USER" bash "$APP_DIR/scripts/generate-tls-cert.sh" 2>&1 | sed 's/^/    /' \
+    || echo "  !! No certificate, see above. Run scripts/generate-tls-cert.sh once that is solved."
+  # Pages opened over HTTPS need the broker's encrypted ports. Ports that somebody already
+  # made may have another certificate: those stay as they are.
+  # Until the broker has it too, Atlas may not use this CA there: a broker that doesn't know
+  # it would refuse Atlas. scripts/install-broker-cert.sh removes the mark.
+  sudo -u "$APP_USER" touch "$APP_DIR/data/tls/only-for-https"
+  if [[ -f "$APP_DIR/data/tls/server.crt" ]] && command -v mosquitto &>/dev/null; then
+    if grep -rqsE '^listener (8883|9002)\b' /etc/mosquitto/mosquitto.conf /etc/mosquitto/conf.d; then
+      echo "    The broker already has encrypted ports. To give them this certificate:"
+      echo "      ./scripts/install-broker-cert.sh"
+    else
+      bash "$APP_DIR/scripts/install-broker-cert.sh" 2>&1 | sed 's/^/    /' \
+        || echo "  !! Not installed in the broker, see above. Run scripts/install-broker-cert.sh once that is solved."
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 5b. Check the chosen port is not already in use
 # ---------------------------------------------------------------------------
 # ss (iproute2) ships as part of the base OS on any Debian/Raspberry Pi OS
@@ -277,7 +303,14 @@ echo ""
 echo "========================================================"
 echo " $APP_NAME installed successfully!"
 echo " Access it at: http://$(hostname -I | awk '{print $1}'):${APP_PORT}"
-echo " Login     : http://$(hostname -I | awk '{print $1}'):${APP_PORT}/login.html"
+if [[ -f "$APP_DIR/data/tls/server.crt" ]]; then
+  HTTPS_PORT=$(grep -E '^HTTPS_PORT=' "$APP_DIR/.env" | cut -d= -f2 | tr -d ' ' || true)
+  echo " Login     : https://openpiste.local:${HTTPS_PORT:-3443}/login.html"
+  echo "             First install the certificate on the device where you log in:"
+  echo "             http://$(hostname -I | awk '{print $1}'):${APP_PORT}/install-cert.html"
+else
+  echo " Login     : http://$(hostname -I | awk '{print $1}'):${APP_PORT}/login.html"
+fi
 echo " Status : sudo -u $APP_USER pm2 status"
 echo " Logs   : sudo -u $APP_USER pm2 logs atlas"
 echo "========================================================"

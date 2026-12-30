@@ -511,7 +511,9 @@ function app() {
       this.auth = await fetch('/api/auth/me').then(r => r.json()).catch(() => null);
       const settings = await fetch('/api/opp2/settings').then(r => r.json()).catch(() => ({}));
       const brokerUrl = settings.effective_broker_url || settings.broker_url || 'mqtt://openpiste.local:1883';
-      this.brokerWsUrl = brokerUrl.replace(/^mqtts?:\/\//, 'ws://').replace(/:\d+$/, ':9001');
+      // On an https page, a browser refuses a connection that isn't encrypted.
+      const secure = location.protocol === 'https:';
+      this.brokerWsUrl = brokerUrl.replace(/^mqtts?:\/\//, secure ? 'wss://' : 'ws://').replace(/:\d+$/, secure ? ':9002' : ':9001');
       this.connectMqtt();
     },
 
@@ -541,7 +543,7 @@ function app() {
           c.subscribe(`openpiste/${this.pisteId}/scoresheet/record`);
         },
         onFailure: () => { this.connected = false; setTimeout(() => this.connectMqtt(), 5000); },
-        keepAliveInterval: 30, cleanSession: true,
+        keepAliveInterval: 30, cleanSession: true, useSSL: this.brokerWsUrl.startsWith('wss:'),
       });
     },
 

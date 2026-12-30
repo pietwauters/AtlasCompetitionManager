@@ -52,7 +52,8 @@ fi
 cd "$APP_DIR"
 
 echo "==> Running install.sh (app, packages, DB, PM2/systemd service, admin account)"
-SUDO_USER="$TARGET_USER" bash install.sh
+# The certificates come below, from the authenticator.
+ATLAS_SKIP_CERTIFICATE=1 SUDO_USER="$TARGET_USER" bash install.sh
 
 # install.sh's own hostname step only runs interactively ([[ -t 0 ]]) — always
 # false here (a systemd unit has no tty) — so it's skipped there by design.
@@ -84,7 +85,9 @@ systemctl disable atlas-firstboot.service || true
 
 echo "=== Atlas first-boot provisioning finished: $(date) ==="
 echo ""
-echo "  Atlas         : http://openpiste.local:3001"
+echo "  Atlas         : https://openpiste.local:3443"
+echo "                  First install the certificate on the device where you log in:"
+echo "                  http://openpiste.local:3001/install-cert.html"
 echo "  Pairing page  : https://openpiste.local:3444"
 echo "                  password: $PAGE_PASSWORD"
 echo "                  Change it on the page, or with: sudo openpiste-authenticator password"
