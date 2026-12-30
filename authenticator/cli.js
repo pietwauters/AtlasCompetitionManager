@@ -14,7 +14,7 @@ const commands = {
     const Mosquitto = require('./broker/mosquitto');
     const cn = Config.IS_SERVICE ? require('./identity').CN : Mosquitto.CMS_CN;
     const r = Mosquitto.writeFiles(dir, cn);
-    console.log(`${r.credentials} Tier B credential(s), ${r.slots} slots, ${r.certificates} certificate(s) without a slot.`);
+    console.log(`Access: ${r.access}. ${r.credentials} Tier B credential(s), ${r.slots} slots, ${r.certificates} certificate(s) without a slot.`);
     if (!r.cmsHasCertificate) {
       console.error('WARNING: the CMS has no active certificate (software-cms): with this ACL the');
       console.error('  broker refuses its software/* messages.');
@@ -23,6 +23,22 @@ const commands = {
   // Once the broker has loaded the files in that folder
   async 'broker-files-installed'(dir) {
     console.log(`${require('./broker/mosquitto').markInstalled(dir)} slots ready: pairing a device needs no further command.`);
+  },
+  // Who may write without a certificate or password: without an argument, show it. The
+  // broker still has to get the rules.
+  async access(mode) {
+    const Access = require('./access');
+    if (mode) Access.choose(mode);
+    console.log(mode ? Access.chosen() : Access.installed());
+  },
+  // For the installer: exit code 1 when nobody chose yet
+  async 'access-chosen'() { if (!require('./access').isChosen()) process.exitCode = 1; },
+  // Reads the broker's log from standard input
+  async 'without-name'() {
+    for (const c of require('./broker/anonymous').connectedWithoutName(fs.readFileSync(0, 'utf8'))) console.log(`  ${c.address}  ${c.id}`);
+  },
+  async 'set-offline'() {
+    console.log(`${await require('./broker/anonymous').setOffline()} device(s) set to offline; the paired ones will report again.`);
   },
   async 'add-slots'(role, count) {
     console.log(`${role}: ${require('./slots').add(role, Number(count))} slots. The broker still has to get their rules.`);
@@ -75,7 +91,7 @@ const commands = {
 
 const [, , name, ...args] = process.argv;
 if (!Object.hasOwn(commands, name)) {
-  console.error(`Usage: node cli.js ${Object.keys(commands).join('|')} [folder | role count | count | file]`);
+  console.error(`Usage: node cli.js ${Object.keys(commands).join('|')} [folder | role count | count | file | paired-only or open]`);
   process.exit(2);
 }
 commands[name](...args).catch((e) => { console.error(e.message); process.exit(1); });

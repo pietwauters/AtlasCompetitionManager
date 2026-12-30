@@ -33,6 +33,7 @@ security, in [Security explained](../authenticator/docs/security-explained.md) a
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
 | Make the authenticator its own service (`--revert` to go back) | `sudo bash scripts/install-authenticator-service.sh` | yes |
 | With that service: push ACL, renew CRL, update its code | `sudo openpiste-authenticator acl`, `crl`, `update` | yes |
+| With that service: who may send scores. `paired-only` for a competition, `open` for testing | `sudo openpiste-authenticator access [paired-only\|open]` | yes |
 | Back up the competition (or the button on the admin page) | `node scripts/backup-atlas.js [file]` | no |
 | Restore it | `sudo bash scripts/restore-atlas.sh <file>` | yes |
 | Back up the CA and the paired devices | `sudo openpiste-authenticator backup [file]` | yes |

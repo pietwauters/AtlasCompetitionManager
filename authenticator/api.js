@@ -9,6 +9,7 @@ const Pairing = require('./pairing');
 const Slots = require('./slots');
 const CrlRenewal = require('./crlRenewal');
 const Standby = require('./standby');
+const Access = require('./access');
 const CA = require('./ca');
 const Config = require('./config');
 const Backup = require('./backup');
@@ -39,8 +40,9 @@ const api = {
   async caFingerprint() {
     try { return CA.fingerprint(); } catch { return null; }
   },
-  // Another authenticator on the same broker (presence.js). Only as a service.
-  async presence() { return Standby.get(); },
+  // Another authenticator on the same broker (presence.js), only as a service; and who may
+  // write at the broker (access.js).
+  async presence() { return { ...Standby.get(), access: Access.installed() }; },
   async takeOver() { require('./presence').takeOver(); return Standby.get(); },
   // Tier B
   async assignCredential(deviceLabel) { return Pairing.assignCredential(deviceLabel); },

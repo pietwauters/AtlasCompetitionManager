@@ -24,7 +24,7 @@ function app() { // eslint-disable-line no-unused-vars
     loginName: '', loginPassword: '', loginError: '',
     passwordForm: null,
 
-    presence: null,      // { mode, other }: another authenticator on the same broker
+    presence: null,      // { mode, other, access }: another authenticator on the same broker, and who may write there
     reusedCodes: [],     // codes that came in again after they were used
     backup: null, crl: null, caFingerprint: '', slots: [],
 

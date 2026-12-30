@@ -162,6 +162,9 @@
     <div id="authenticator-warning" class="notice-bar" style="margin-bottom:.75rem"
          x-show="status.authenticator && (!status.authenticator.online || status.authenticator.other)"
          x-text="authenticatorWarning()"></div>
+    <div id="open-system" class="notice-bar notice-err" style="margin-bottom:.75rem" x-show="status.isOpenSystem">
+      Open system, for testing only: anybody on the network can send scores. The <a href="/authenticator/">pairing page</a> says how to change that.
+    </div>
     <a href="/authenticator/"><button class="primary">Pair a device</button></a>
   </details>
 

@@ -55,6 +55,10 @@
         <p><strong x-text="otherTitle()"></strong> <span x-text="otherText()"></span></p>
         <button x-show="presence?.mode === 'standby'" @click="act('takeOver')">Use this authenticator</button>
       </div>
+      <div class="notice err" id="open-system" x-show="presence?.access === 'open'">
+        <p><strong>Open system, for testing only:</strong> anybody on the network can send scores, also without being
+          paired. Before a competition, run on the machine with the broker: <code x-text="commands.access"></code></p>
+      </div>
       <template x-for="r in reusedCodes" :key="r.id">
         <div class="notice err reused-code">
           <p><strong>A pairing code was used twice.</strong> <span x-text="reusedText(r)"></span></p>

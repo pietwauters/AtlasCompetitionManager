@@ -579,7 +579,7 @@ how to work. For example:
 - the competition software can show that the scores come from an open system;
 - a component can decide not to take part in an open system at all.
 
-The rest of this document describes the strict choice. (How much of this has been built is in chapter 13.)
+The rest of this document describes the strict choice. (What isn't finished yet is in chapter 13.)
 
 ## 8. How does a new device get in?
 
@@ -941,16 +941,19 @@ chose them because inventing your own security almost always goes wrong.
 
 If a document about security only lists strong points, don't trust it. This is what we know.
 
-### 13.1 The choice of 7.5 can't be made yet
+### 13.1 The choice of 7.5: what to watch out for
 
-Two things still have to be built:
+- **An installation from before 30 December 2026 is open** until somebody chooses. An update doesn't change that by itself, because
+  devices that aren't paired would suddenly stop working. The pairing page and Atlas show a warning as long as the
+  system is open. [The second document](security-components.md#62-first-a-choice-may-somebody-without-a-name-write) tells how
+  to change it.
+- **In an open system, withdrawing a scoring device doesn't keep it out.** It can still send scores, by not showing any
+  certificate.
+- **The current ESP32 scoring device doesn't show the choice yet.** All components are told which choice was made, but
+  this device doesn't use that yet. If it isn't paired and only paired devices may write, it seems to
+  work while its scores go nowhere.
 
-- **the choice itself.** At the moment every installation is open for scoring devices, remote controls and video
-  systems: they are accepted with and without a certificate. So a device that has been withdrawn can still send
-  scores, by not showing any certificate;
-- **telling all components** which choice was made.
-
-The competition software and the scoresheet are protected in any case: nobody can act as one of those without a
+The competition software and the scoresheet are protected in both cases: nobody can act as one of those without a
 certificate or password.
 
 ### 13.2 Some certificates have to be renewed by hand

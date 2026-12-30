@@ -1,8 +1,8 @@
 # The choice: only paired devices, or open
 
-*Proposal, 2026-12-28, revised 2026-12-30; nothing is built. For version 1.0.0 of the
-authenticator. It closes point 13.1 of `authenticator/docs/security-explained.md`. What Piet has to
-decide is in section 7. Certificates that expire are now in
+*Proposal, 2026-12-28, revised 2026-12-30; built on 2026-12-30 except the message on the
+scoring device; Piet agreed with all four points of section 7. For version 1.0.0 of the
+authenticator. It closes point 13.1 of `authenticator/docs/security-explained.md`. Certificates that expire are now in
 `docs/authenticator-certificate-renewal-design.md`.*
 
 ## 1. The problem
@@ -59,8 +59,9 @@ password of the page would be enough to open the system.
 An open system does **not** close by itself after some hours: that could cut off pistes in the middle
 of a bout.
 
-**Atlas without the separate service** (the authenticator inside Atlas, for development) stays open,
-and says so. Whoever wants only paired devices installs the service.
+**Atlas without the separate service** (the authenticator inside Atlas, for development) is open,
+and says so. Whoever wants only paired devices installs the service. Going back from the service to
+Atlas alone (`--revert`) keeps the choice.
 
 ## 3. Telling everybody
 
@@ -77,6 +78,7 @@ broker, so every component can read it. Its field `provisioning_tiers` means tha
 | with `provisioning_tiers` | only paired devices |
 | without `provisioning_tiers` | not protected: open |
 | no message at all | no authenticator, so not protected |
+| `{"online": false}` | says nothing: the authenticator is off, but the broker keeps its rules |
 
 There is **no new field**, and the specification doesn't change. Today our authenticator always sends
 `provisioning_tiers`, also while the broker is open. That is wrong, and this corrects it.

@@ -1,6 +1,7 @@
 'use strict';
 const express                = require('express');
 const OPP2                   = require('../lib/opp2Client');
+const BrokerAccess           = require('../lib/brokerAccess');
 const { api: Authenticator } = require('../lib/authenticatorLink');
 const Settings               = require('../services/settings');
 const Pipeline               = require('../services/pipeline');
@@ -36,11 +37,13 @@ router.put('/settings', adminOnly, (req, res) => {
 
 router.get('/status', async (req, res) => {
   // The piste status must not depend on the authenticator being up.
-  const [crl, presence] = await Promise.all([
+  const [crl, presence, access] = await Promise.all([
     Authenticator.crlStatus().catch(() => null),
     Authenticator.presence().catch(() => null),
+    BrokerAccess.get().catch(() => null),
   ]);
-  res.json({ ...OPP2.status(), crl, authenticator: { online: !!presence, other: !!presence?.other } });
+  const status = OPP2.status();
+  res.json({ ...status, isOpenSystem: status.connected && access === 'open', crl, authenticator: { online: !!presence, other: !!presence?.other } });
 });
 
 router.get('/piste-events', (req, res) => {

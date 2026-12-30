@@ -60,6 +60,7 @@ function deployment(t) {
     PATH: `${path.join(__dirname, 'bin')}:${process.env.PATH}`,
     AUTHENTICATOR_DATA_DIR: data,
     AUTHENTICATOR_BROKER_URL: `mqtts://localhost:${d.port}`,
+    AUTHENTICATOR_PLAIN_BROKER_URL: `mqtts://localhost:${d.wsPort}`, // the test broker has no plain listener
     AUTHENTICATOR_DEPLOYED_CRL: at('broker.crl'),
     AUTHENTICATOR_PUSH_CRL_SCRIPT: path.join(__dirname, 'bin', 'push-crl.sh'),
     TEST_BROKER_PID: at('broker.pid'),

@@ -354,8 +354,23 @@ at a competition**, or anywhere else where the result matters.
 
 Even in an open system, two things always need a name: the competition software and the scoresheet.
 
-> **Not built yet.** At the moment you can't make this choice: every installation is open. The question will
-> be asked when the broker is set up. See [chapter 13.1 of part 1](security-explained.md#131-the-choice-of-75-cant-be-made-yet).
+**How do you choose?** The installer asks. If nobody is there to answer, it takes "only paired devices". Later, you
+can look at the choice or change it on the server:
+
+```bash
+sudo openpiste-authenticator access               # which choice was made?
+sudo openpiste-authenticator access paired-only
+sudo openpiste-authenticator access open
+```
+
+Change to "only paired devices" *before* a competition, because all pistes are disconnected for a moment. The command first
+shows which devices are connected without a name, so that you can still pair them.
+
+**How do the others know?** The authenticator puts a message on the notice board, at
+`openpiste/_system/authenticator/connection`. With only paired devices, that message contains the line
+`provisioning_tiers`. In an open system, that line is missing. Atlas and the pairing page show a warning as
+long as the system is open. (An installation from before this choice existed is open until somebody chooses: see
+[chapter 13.1 of part 1](security-explained.md#131-the-choice-of-75-what-to-watch-out-for).)
 
 ### 6.3 What is in the file
 

@@ -108,6 +108,8 @@ sudo grep -A5 'ADMIN CREDENTIALS\|Pairing page' /var/log/atlas-firstboot.log
   log in: `http://openpiste.local:3001/install-cert.html` explains how. You have to change the PIN
   at the first login. Looking, without a login, also works at `http://openpiste.local:3001`.
 - **Pairing page:** `https://openpiste.local:3444`. Change its password there.
+- **Only paired devices can send scores.** To test without pairing:
+  `sudo openpiste-authenticator access open`.
 
 Then restart the Pi once (`sudo reboot`) and check that both pages come back. To take over from
 another machine, see `docs/admin-manual.md` §6.1.

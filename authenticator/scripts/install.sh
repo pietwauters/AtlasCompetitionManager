@@ -16,6 +16,9 @@
 #   --from-embedded <data folder> <CA folder>
 #                          moves the data of an authenticator that was part of the CMS. Stop
 #                          the CMS first.
+#   --paired-only, --open  only for a new installation: who may send scores. Open is only for
+#                          testing. Without it this asks, or takes --paired-only when there is
+#                          nobody to answer. Later: sudo openpiste-authenticator access
 #   --only-code            installs just the code, so that the CMS can stay up meanwhile;
 #   --skip-code            everything else
 #
@@ -40,13 +43,14 @@ if [[ -f "$ENV_FILE" ]]; then
   # shellcheck disable=SC1090
   source "$ENV_FILE"
 fi
-OLD_DATA=""; OLD_TLS=""; CODE=1; REST=1
+OLD_DATA=""; OLD_TLS=""; CODE=1; REST=1; ACCESS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --cms-user)      CMS_USER="${2:?$1 needs a value}"; shift 2 ;;
     --cms-dir)       CMS_DIR="${2:?$1 needs a value}"; shift 2 ;;
     --cms-restart)   CMS_RESTART="${2:?$1 needs a value}"; shift 2 ;;
     --from-embedded) OLD_DATA="${2:?$1 needs two folders}"; OLD_TLS="${3:?$1 needs two folders}"; shift 3 ;;
+    --paired-only|--open) ACCESS="${1#--}"; shift ;;
     --only-code)     REST=0; shift ;;
     --skip-code)     CODE=0; shift ;;
     *) fail "Unknown option: $1" ;;
@@ -78,6 +82,20 @@ if [[ ! -f "$DATA/tls/ca.key" && ! ( -n "$OLD_TLS" && -f "$OLD_TLS/ca.key" ) ]];
     [[ -z "$d" || ! -f "$d/ca.crt" ]] || fail "The key of this machine's CA is missing, but its certificate is in $d. Restore a backup. To start with a new CA, and pair every device again, delete that ca.crt first."
   done
   NEW_CA=1
+fi
+if [[ $NEW_CA == 0 && -n "$ACCESS" ]]; then fail "This is not a new installation. Use: sudo openpiste-authenticator access $ACCESS"; fi
+if [[ $NEW_CA == 1 && $REST == 1 && -z "$ACCESS" ]]; then
+  ACCESS=paired-only
+  if [[ -t 0 ]]; then
+    echo ""
+    echo "Who may send scores to this broker?"
+    echo "  1  Only paired devices. For competitions."
+    echo "  2  Everybody on the network. Only for testing: anybody can send false scores."
+    while :; do
+      read -rp "Your choice [1]: " answer
+      case "$answer" in ""|1) break ;; 2) ACCESS=open; break ;; esac
+    done
+  fi
 fi
 
 install_code() {
@@ -135,6 +153,7 @@ if [[ -n "$OLD_DATA" ]] && [[ -f "$OLD_TLS/ca.key" || ( $NEW_CA == 1 && ! -f "$D
   fi
 fi
 if [[ $NEW_CA == 1 ]]; then
+  as_auth access "$ACCESS" >/dev/null # before the CA: without a CA, a second attempt asks again
   echo "==> New CA, server certificate and TLS listeners"
   "$CTL" create-ca
 fi
@@ -214,6 +233,10 @@ check "another user cannot reach the authenticator" bash -c "$(declare -f sock);
 if [[ $ok != 1 ]]; then
   echo "Something is not right. Look at: journalctl -u openpiste-authenticator -n 50" >&2
   exit 1
+fi
+if [[ "$(as_auth access)" == open ]]; then
+  echo "This system is open: anybody on the network can send scores. Before a competition:"
+  echo "  sudo openpiste-authenticator access paired-only"
 fi
 if as_auth has-password >/dev/null 2>&1; then
   echo "Done."
