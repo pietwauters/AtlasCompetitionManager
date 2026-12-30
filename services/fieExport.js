@@ -37,10 +37,10 @@ const stmtPhases = db.prepare('SELECT * FROM phases WHERE competition_id = ? ORD
 const stmtStrips = db.prepare('SELECT id, name, strip_number FROM strips');
 const stmtCardsForCompetition = db.prepare(`
   SELECT cr.bout_id, cr.side, cr.card
-  FROM card_reasons cr
+  FROM cards cr
   JOIN bouts b  ON b.id  = cr.bout_id
   JOIN phases ph ON ph.id = b.phase_id
-  WHERE ph.competition_id = ?
+  WHERE ph.competition_id = ? AND cr.withdrawn_at IS NULL
 `);
 const stmtRosterReferees = db.prepare(`
   SELECT referee_id FROM competition_referees WHERE competition_id = @comp

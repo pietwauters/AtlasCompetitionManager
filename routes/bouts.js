@@ -2,10 +2,36 @@
 const express        = require('express');
 const Bout           = require('../services/bouts');
 const Event          = require('../services/events');
-const { emitBoutUpdated } = require('../lib/notifications');
+const Card           = require('../services/cards');
+const { emitBoutUpdated, emitCardsUpdated } = require('../lib/notifications');
 const OPP2                = require('../lib/opp2Client');
 
 const router = express.Router();
+
+const cardAction = (fn) => (req, res) => {
+  try {
+    const result = fn(req, req.session.user.username);
+    emitCardsUpdated(Bout.findById(req.params.id));
+    res.json(result ?? { ok: true });
+  } catch (e) {
+    if (!e.status) console.error('[bouts] card error:', e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not save the card.' });
+  }
+};
+
+// Cards, entered or corrected by hand. They never change the score.
+router.get('/cards', (req, res) => {
+  const { phase_id } = req.query;
+  if (!phase_id) return res.status(400).json({ error: 'phase_id query param required' });
+  res.json(Card.findByPhase(phase_id));
+});
+router.get('/:id/cards', (req, res) => {
+  try { res.json(Card.forEditing(req.params.id)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+router.post('/:id/cards',           cardAction((req, by) => Card.add(req.params.id, req.body || {}, by)));
+router.patch('/:id/cards/:cardId',  cardAction((req, by) => Card.change(req.params.id, req.params.cardId, req.body || {}, by)));
+router.delete('/:id/cards/:cardId', cardAction((req, by) => Card.withdraw(req.params.id, req.params.cardId, by)));
 
 // List bouts for a phase (used by de.html).
 router.get('/', (req, res) => {
