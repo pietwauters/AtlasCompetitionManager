@@ -6,6 +6,12 @@
 #
 #   sudo openpiste-authenticator acl          push ACL and passwords to the broker (after
 #                                             changing the username/password pool)
+#   sudo openpiste-authenticator access       who may send scores: only paired devices, or
+#                                             everybody (open)
+#   sudo openpiste-authenticator access paired-only
+#                                             before a competition: disconnects every piste
+#                                             for a moment
+#   sudo openpiste-authenticator access open  only for testing
 #   sudo openpiste-authenticator add-slots apparatus 20
 #                                             room for more devices of a role
 #   sudo openpiste-authenticator add-credentials 10
@@ -35,6 +41,7 @@ DATA=/var/lib/openpiste-authenticator
 ENV_FILE=/etc/default/openpiste-authenticator
 UNIT=openpiste-authenticator
 AUTH_USER=openpiste-auth
+BROKER_LOG=/var/log/mosquitto/mosquitto.log
 
 if [[ $EUID -ne 0 ]]; then echo "Run this with sudo." >&2; exit 1; fi
 if [[ ! -f "$ENV_FILE" ]]; then echo "Missing $ENV_FILE: is the service installed?" >&2; exit 1; fi
@@ -111,7 +118,55 @@ claim_name() {
   fi
 }
 
+access_paired_only() {
+  local without
+  echo "Only paired devices will be able to send scores."
+  if [[ -r "$BROKER_LOG" ]]; then
+    # The older part may not exist: right after the installation, or after the log was rotated.
+    without="$({ cat "$BROKER_LOG.1" 2>/dev/null || true; cat "$BROKER_LOG"; } | as_auth without-name)"
+    if [[ -n "$without" ]]; then
+      echo "Connected now without a certificate or password:"
+      echo "$without"
+      echo "If one of these sends scores, pair it first. Screens that only read keep working."
+    else
+      echo "Nobody is connected now without a certificate or password."
+    fi
+  else
+    echo "$BROKER_LOG can't be read, so it isn't known who is connected without a certificate."
+  fi
+  echo "Devices that are switched off are not in this list."
+  echo "Every piste is disconnected for a moment: don't do this during a competition."
+  confirm
+  # While everybody may still write: afterwards, an ignored device would stay online for good.
+  as_auth set-offline || echo "Could not set the devices to offline: some may wrongly be shown as online."
+  as_auth access paired-only >/dev/null
+  push_acl
+  systemctl restart mosquitto
+  systemctl restart "$UNIT" # announces it
+  echo "Done: only paired devices can send scores."
+}
+
+access_open() {
+  echo "Anybody on the network will be able to send scores for every piste, and nobody can tell them"
+  echo "from real ones. Only for testing: never at a competition."
+  confirm
+  as_auth access open >/dev/null
+  push_acl
+  systemctl restart "$UNIT"
+  echo "Done: the system is open. To close it: sudo openpiste-authenticator access paired-only"
+}
+
 case "${1:-}" in
+  access)
+    now="$(as_auth access)"
+    if [[ -z "${2:-}" ]]; then
+      if [[ "$now" == open ]]; then echo "open: anybody on the network can send scores"; else echo "paired-only: only paired devices can send scores"; fi
+      exit 0
+    fi
+    if [[ "$2" != paired-only && "$2" != open ]]; then echo "Choose paired-only or open." >&2; exit 2; fi
+    if [[ "$2" == "$now" ]] && as_auth access-chosen; then echo "It is $now already."; exit 0; fi
+    if [[ "$2" == open ]]; then access_open; else access_paired_only; fi
+    ;;
   acl)
     push_acl
     ;;
@@ -199,7 +254,7 @@ case "${1:-}" in
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '4,30s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '4,37s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

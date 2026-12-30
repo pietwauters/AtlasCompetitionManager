@@ -10,6 +10,7 @@ const router = express.Router();
 
 const ACL = './scripts/sync-mosquitto-scoresheet-acl.sh';
 const COMMANDS = {
+  access: 'sudo bash scripts/install-authenticator-service.sh && sudo openpiste-authenticator access paired-only',
   acl: ACL,
   addSlots: `node scripts/authenticator-cli.js add-slots ROLE 20 && ${ACL}`,
   addCredentials: `node scripts/authenticator-cli.js add-credentials 10 && ${ACL}`,

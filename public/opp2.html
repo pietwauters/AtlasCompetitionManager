@@ -112,6 +112,7 @@
   </div>
 </header>
 <main class="layout-app">
+  <div class="notice-bar notice-err" id="open-system" x-show="status.isOpenSystem">Open system, for testing only: anybody on the network can send scores. See <a href="/admin.html">Admin</a>, Device pairing.</div>
   <div class="notice-bar notice-ok" x-show="notice.text&&!notice.error" x-text="notice.text"></div>
   <div class="notice-bar notice-err" x-show="notice.text&& notice.error" x-text="notice.text"></div>
 

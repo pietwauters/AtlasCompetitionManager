@@ -13,6 +13,7 @@ const db     = require('./db');
 const CA     = require('./ca');
 const Identity = require('./identity');
 const Standby = require('./standby');
+const Access = require('./access');
 const { version } = require('./package.json');
 
 const TOPIC   = 'openpiste/_system/authenticator/connection';
@@ -133,7 +134,9 @@ function announce() {
   const message = JSON.stringify({
     protocol: 'OPP2', version: '1.0', seq, online: true,
     software: SOFTWARE, sw_version: version,
-    ca_fingerprint: CA.fingerprint(), provisioning_tiers: ['A', 'B'],
+    ca_fingerprint: CA.fingerprint(),
+    // Says that nobody writes without a certificate or password (deployment.md §5, §15).
+    ...(Access.installed() === 'paired-only' ? { provisioning_tiers: ['A', 'B'] } : {}),
   });
   stmtSetMeta.run('connection_message', message); // first, so a crash can't make it look like another's
   sent.add(message);

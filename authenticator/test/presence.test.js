@@ -38,7 +38,6 @@ test('a copy waits until the original has gone', async (t) => {
   await until('it is announced', () => last()?.online);
   assert.equal(last().ca_fingerprint, fingerprint);
   assert.equal(last().protocol, 'OPP2');
-  assert.deepEqual(last().provisioning_tiers, ['A', 'B']);
 
   const copy = d.copy(data, 'copy');
   let b = await d.start(copy);

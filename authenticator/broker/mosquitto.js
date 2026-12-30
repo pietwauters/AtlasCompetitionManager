@@ -9,6 +9,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const db   = require('../db');
 const Slots = require('../slots');
+const Access = require('../access');
 
 const CMS_CN = 'software-cms';
 
@@ -38,10 +39,12 @@ pattern read #
 # renews is authenticated. Only the authenticator may write the response (its user block
 # below), otherwise any client could forge a grant.
 pattern write openpiste/_system/provision/request
+`;
 
-# Anonymous fallback for roles where provisioning is optional. Deliberately not "pattern":
-# an authenticated client with another role must not inherit this. software is absent on
-# purpose: only the CMS's own certificate may publish as software.
+const OPEN = `
+# OPEN SYSTEM, only for testing: clients without a name may write for these roles.
+# Deliberately not "pattern": an authenticated client with another role must not inherit
+# this. software is absent on purpose: only the CMS's own certificate may publish as software.
 topic write openpiste/+/apparatus/#
 topic write openpiste/+/remote/#
 topic write openpiste/+/var/#
@@ -57,7 +60,8 @@ topic write openpiste/+/x_ST37_SettingsManager/#
 // revokedDevices: a reload keeps a revoked device connected, so it loses everything except
 // its connection message. Without that the broker also drops its Last Will, and the piste
 // would stay "online" for good after the device has gone.
-function renderAcl({ credentials, devices, revokedDevices = [], authenticatorCn }) {
+// access: 'paired-only' or 'open', see access.js.
+function renderAcl({ access, credentials, devices, revokedDevices = [], authenticatorCn }) {
   const RESPONSES = 'topic write openpiste/_system/authenticator/#';
   const blocks = [];
   if (authenticatorCn !== CMS_CN) blocks.push(`user ${authenticatorCn}\n${RESPONSES}\n`);
@@ -68,12 +72,14 @@ function renderAcl({ credentials, devices, revokedDevices = [], authenticatorCn 
   for (const { role, name } of revokedDevices) {
     blocks.push(`# revoked\nuser ${name}\ntopic write openpiste/+/${role}/connection\n`);
   }
-  return `${HEADER}\n${blocks.join('\n')}`;
+  return `${HEADER}${access === 'open' ? OPEN : ''}\n${blocks.join('\n')}`;
 }
 
-// Writes acl.conf and passwd to dir and returns what they contain. slots.json lists the
-// slots whose full rule is in acl.conf, for markInstalled() once the broker has it.
+// Writes acl.conf and passwd to dir and returns what they contain. contents.json has the
+// slots whose full rule is in acl.conf and who may write, for markInstalled() once the
+// broker has it.
 function writeFiles(dir, authenticatorCn) {
+  const access = Access.chosen();
   const credentials = stmtCredentials.all();
   const slots = Slots.prepare();
   const usable = slots.filter((s) => !s.revoked_at);
@@ -85,9 +91,10 @@ function writeFiles(dir, authenticatorCn) {
   for (const { username, password } of credentials) {
     execFileSync('mosquitto_passwd', ['-b', passwd, username, password], { stdio: 'pipe' });
   }
-  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ credentials, devices: [...devices, ...usable], revokedDevices, authenticatorCn }), { mode: 0o600 });
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify(usable.map((s) => s.name)));
+  fs.writeFileSync(path.join(dir, 'acl.conf'), renderAcl({ access, credentials, devices: [...devices, ...usable], revokedDevices, authenticatorCn }), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'contents.json'), JSON.stringify({ access, slots: usable.map((s) => s.name) }));
   return {
+    access,
     credentials: credentials.length,
     certificates: devices.length,
     slots: usable.length,
@@ -97,9 +104,10 @@ function writeFiles(dir, authenticatorCn) {
 
 // After the files in dir have been installed at the broker.
 function markInstalled(dir) {
-  const names = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
-  Slots.markInstalled(names);
-  return names.length;
+  const { access, slots } = JSON.parse(fs.readFileSync(path.join(dir, 'contents.json'), 'utf8'));
+  Slots.markInstalled(slots);
+  Access.markInstalled(access);
+  return slots.length;
 }
 
 module.exports = { CMS_CN, renderAcl, writeFiles, markInstalled };

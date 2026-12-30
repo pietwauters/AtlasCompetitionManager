@@ -50,7 +50,7 @@ function handled(pathname, req, res, scheme) {
 // relative to where the CMS serves the page.
 //   operator  the operator's name
 //   home      the CMS's own page to go back to
-//   commands  { acl, addSlots, addCredentials, backup }: what to run on the broker's machine
+//   commands  { access, acl, addSlots, addCredentials, backup }: what to run on the broker's machine
 async function embedded(req, res, { operator, home, commands }) {
   const { pathname } = new URL(req.url, 'http://localhost');
   if (handled(pathname, req, res, req.socket.encrypted ? 'https' : 'http')) return undefined;

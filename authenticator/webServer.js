@@ -24,6 +24,7 @@ const WAIT_MS = 60 * 1000;
 const MAX_WAITING = 10;
 
 const COMMANDS = {
+  access: 'sudo openpiste-authenticator access paired-only',
   acl: 'sudo openpiste-authenticator acl',
   addSlots: 'sudo openpiste-authenticator add-slots ROLE 20',
   addCredentials: 'sudo openpiste-authenticator add-credentials 10',

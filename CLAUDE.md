@@ -541,6 +541,11 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
   port 3444 with its own password; embedded, Atlas serves it to a director. Never add pairing,
   revoking or credentials to Atlas itself: over the socket Atlas may only ask for the
   warnings in `authenticator/client.js`'s `METHODS` (`docs/authenticator-step4-design.md`).
+- **Who may write without a certificate** is a choice (2026-12-30, `docs/authenticator-paired-only-design.md`):
+  `sudo openpiste-authenticator access paired-only|open`. Paired-only is normal and the default for a
+  new installation; open is only for testing, and is what an older installation keeps. Announced by
+  the presence of `provisioning_tiers` in the authenticator's `connection` message; Atlas reads it in
+  `lib/brokerAccess.js` and shows a notice while the system is open.
 - Service mode runs a copy: after changing `authenticator/`, run `sudo bash
   scripts/install-authenticator-service.sh --update` (`sudo update.sh` does it too).
 

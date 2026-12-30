@@ -7,6 +7,8 @@
 #   sudo bash scripts/install-authenticator-service.sh            install or repair
 #   sudo bash scripts/install-authenticator-service.sh --update   only the service: Atlas and
 #                                                                 the broker keep running
+#   ... --paired-only or --open                                  only for a new installation: who may
+#                                                                 send scores (otherwise it asks)
 #   sudo bash scripts/install-authenticator-service.sh --revert   back to embedded
 #
 # The installation itself is the authenticator's own (authenticator/scripts/install.sh);
@@ -99,6 +101,8 @@ revert() {
 if [[ "${1:-}" == "--revert" ]]; then revert; exit 0; fi
 CMS=(--cms-user "$ATLAS_USER" --cms-dir "$DIR/data/tls" --cms-restart "pm2 restart atlas")
 if [[ "${1:-}" == "--update" ]]; then exec bash "$INSTALLER" "${CMS[@]}"; fi
+ACCESS=()
+if [[ "${1:-}" == --paired-only || "${1:-}" == --open ]]; then ACCESS=("$1"); shift; fi
 if [[ -n "${1:-}" ]]; then echo "Unknown option: $1" >&2; exit 2; fi
 
 MOVE=()
@@ -106,7 +110,7 @@ if [[ -f "$DIR/data/tls/ca.key" || ! -f "$DATA/authenticator.db" ]]; then
   MOVE=(--from-embedded "$DIR/data/authenticator" "$DIR/data/tls")
 fi
 # The slow part, and the one that needs internet, while Atlas keeps running.
-bash "$INSTALLER" "${CMS[@]}" "${MOVE[@]}" --only-code
+bash "$INSTALLER" "${CMS[@]}" "${MOVE[@]}" "${ACCESS[@]}" --only-code
 
 trap 'echo "" >&2; echo "FAILED. Fix the cause and run this again, or go back with:" >&2; echo "  sudo bash scripts/install-authenticator-service.sh --revert" >&2' ERR
 
@@ -117,7 +121,7 @@ if [[ ${#MOVE[@]} -gt 0 ]]; then
   # that never ran it.
   as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./lib/authenticatorPaths'); require('./authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
 fi
-bash "$INSTALLER" "${CMS[@]}" --skip-code "${MOVE[@]}"
+bash "$INSTALLER" "${CMS[@]}" --skip-code "${MOVE[@]}" "${ACCESS[@]}"
 
 # Atlas's own grant for the CRL push is no longer needed.
 { grep -rlE "^[^#].*$DIR/scripts/push-tier-a-crl.sh" /etc/sudoers.d 2>/dev/null || true; } \

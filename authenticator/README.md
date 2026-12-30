@@ -25,7 +25,9 @@ or later (22 or 24 recommended); `openssl`, `python3`, `curl`. The machine must 
    sudo bash scripts/install.sh --cms-user <user> --cms-dir <folder> --cms-restart "<command>"
    ```
 
-   All three are optional; `scripts/install.sh` explains them.
+   All three are optional; `scripts/install.sh` explains them. It asks who may send scores: only
+   paired devices, or, for testing, everybody. `sudo openpiste-authenticator access` changes that
+   later.
 3. `sudo openpiste-authenticator password` sets the password of the web page.
 
 To update, unpack the new version and run its `scripts/install.sh`: it remembers the options, and
@@ -37,6 +39,8 @@ after pairing devices: `sudo openpiste-authenticator backup`.
 - The folder of `--cms-dir` gets `ca.crt`, `software-client.crt` and `software-client.key`.
   Connect to `mqtts://openpiste.local:8883` with them. Only this certificate may publish
   `openpiste/+/software/#`.
+- `openpiste/_system/authenticator/connection` (retained) has `provisioning_tiers` when only paired
+  devices may write. Without that field the system is open: warn your users.
 - It also gets `server.crt` and `server.key` for `openpiste.local`, for your own HTTPS if you want.
 - You do nothing for pairing. A link to the page is enough.
 - Optional: two questions over the socket `/run/openpiste-authenticator/admin.sock`, for the user
