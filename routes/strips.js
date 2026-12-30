@@ -26,7 +26,7 @@ router.get('/qr-base', (req, res) => {
 router.get('/qr', (req, res) => {
   const piste = req.query.piste;
   if (!piste) return res.status(400).json({ error: 'piste required' });
-  const url = `${serverBaseUrl(req)}/scoresheet.html?piste=${encodeURIComponent(piste)}`;
+  const url = `${serverBaseUrl(req)}/watch-scoresheet.html?piste=${encodeURIComponent(piste)}`;
   QRCode.toBuffer(url, { width: 200, margin: 2 }, (err, buf) => {
     if (err) return res.status(500).json({ error: 'QR generation failed' });
     res.set('Content-Type', 'image/png');

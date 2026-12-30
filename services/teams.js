@@ -69,6 +69,11 @@ const Team = {
     return teams;
   },
 
+  results(competitionId) {
+    return this.findAll(competitionId).filter((t) => t.final_rank != null)
+      .sort((a, b) => a.final_rank - b.final_rank);
+  },
+
   findById(teamId) {
     const team = stmtFindById.get(teamId);
     if (!team) return null;

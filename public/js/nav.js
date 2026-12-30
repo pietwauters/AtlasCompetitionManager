@@ -9,9 +9,14 @@ function navApp() {
       this._initTheme();
       this._injectFullscreen();
       this._injectManualLink();
-      await Promise.all([ this.loadActiveComps(), this._injectUserWidget() ]);
+      const me = await fetch('/api/auth/me').then(r => r.json()).catch(() => ({}));
+      document.documentElement.dataset.role = me.role || 'public';
+      this._limitMenu(me.role);
+      this._injectUserWidget(me);
+      if (me.role !== 'admin' && me.role !== 'director') return;
       setInterval(() => this.loadActiveComps(), 20000);
       window.addEventListener('atlas:active-comps-changed', () => this.loadActiveComps());
+      await this.loadActiveComps();
     },
 
     _initFavicon() {
@@ -95,11 +100,30 @@ function navApp() {
       }
     },
 
-    async _injectUserWidget() {
+    // Only what this visitor may open. The server decides (middleware/access.js); this only
+    // keeps the menu free of links that lead to the login.
+    _limitMenu(role) {
+      if (role === 'admin') return;
+      const allowed = role === 'assistant' ? ['/people.html', '/clubs.html'] : [];
+      const menu = document.querySelector('header .nav-right');
+      for (const a of menu?.querySelectorAll('a[href^="/"][href$=".html"]') || []) {
+        const page = a.getAttribute('href');
+        if (page.startsWith('/manual/')) continue;
+        if (role === 'director' ? page === '/admin.html' : !allowed.includes(page)) a.remove();
+      }
+      if (role === 'director') return;
+      const brand = document.querySelector('header a[href="/index.html"]');
+      if (brand) brand.href = role ? '/' : '/results.html';
+      if (role !== 'assistant' || !menu) return;
+      const a = document.createElement('a');
+      a.href = '/checkin.html';
+      a.textContent = 'Check-in';
+      menu.insertBefore(a, menu.querySelector('a[href="/people.html"]'));
+    },
+
+    _injectUserWidget(data) {
       const navRight = document.querySelector('header .nav-right');
       if (!navRight) return;
-
-      const data = await fetch('/api/auth/me').then(r => r.json()).catch(() => ({}));
 
       const sep = document.createElement('span');
       sep.style.cssText = 'width:1px;height:1rem;background:rgba(255,255,255,.2);flex-shrink:0';

@@ -221,7 +221,7 @@ const SHOTS = [
   {
     name: 'scoresheet-dark',
     note: 'Scoresheet in dark mode on tablet portrait',
-    url: '/scoresheet.html',
+    url: '/watch-scoresheet.html',
     waitFor: 'body',
     viewport: TABLET_PORTRAIT,
   },
@@ -230,7 +230,7 @@ const SHOTS = [
   {
     name: 'scoresheet-light',
     note: 'Scoresheet in light mode on tablet portrait',
-    url: '/scoresheet.html',
+    url: '/watch-scoresheet.html',
     waitFor: 'body',
     viewport: TABLET_PORTRAIT,
     beforeShot: async page => {
@@ -256,6 +256,15 @@ async function run() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'] });
+
+  // Most pages need a login: ATLAS_USER and ATLAS_PIN, of a director.
+  const login = await browser.newPage();
+  await login.goto(`${BASE_URL}/login.html`);
+  const status = await login.evaluate(async (token, pin) => (await fetch('/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, pin }),
+  })).status, process.env.ATLAS_USER || '', process.env.ATLAS_PIN || '');
+  if (status !== 200) { console.error('Could not log in: set ATLAS_USER and ATLAS_PIN.'); process.exit(1); }
+  await login.close();
 
   let ok = 0, fail = 0;
   for (const shot of shots) {

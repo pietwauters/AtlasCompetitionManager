@@ -1,6 +1,11 @@
 # Referee Guide
 
-The Atlas scoresheet runs in the browser on a tablet at the piste. It connects to the scoring apparatus over Wi-Fi and shows the live bout, previous results, and lets you record card reasons. No app installation is needed — open the browser, navigate to the address, and you are ready.
+There are two scoresheets, and they serve different purposes:
+
+| | What for | What you need |
+|---|---|---|
+| **Watch the scoresheet** (chapters 1 and 2) | Look at a piste: live bout, previous results, pool table. You can't fill anything in | Any browser: scan the QR code of the piste |
+| **The e-scoresheet** (chapter 3) | The same, **and recording the reason for a card** | The app on a tablet or phone, paired once by the competition manager |
 
 ---
 
@@ -11,7 +16,7 @@ The Atlas scoresheet runs in the browser on a tablet at the piste. It connects t
 On the tablet browser, navigate to:
 
 ```
-http://openpiste.local:3001/scoresheet.html?piste=N
+http://openpiste.local:3001/watch-scoresheet.html?piste=N
 ```
 
 Replace `N` with your strip number (for example `?piste=3` for strip 3). The strip number is printed on the strip assignment card or shown on the phase page by the competition manager.
@@ -89,6 +94,11 @@ When your strip is scheduled for a team match, a banner appears above the bout l
 
 ## 3. Recording Card Reasons
 
+Reasons are recorded on the **e-scoresheet**, never on the page that you open with the QR code of the piste. The e-scoresheet is
+paired, so the system knows that a reason comes from a referee's tablet. The competition manager installs and pairs it once per
+tablet (**Install e-scoresheet** and **Pair a device** on the start page of Atlas). After that, open the app, enter the piste and
+tap **Watch this piste**. The reasons are in English.
+
 ### 3.1 When the dialog appears
 
 When the apparatus registers a card — yellow, red, or black — the scoresheet detects the change and immediately shows a **card reason dialog** over the screen. You do not need to tap anything to open it; it appears automatically.
@@ -102,8 +112,6 @@ The dialog title shows the card colour and the side (← Left or Right →) and 
 The dialog shows a grid of reason buttons for the card type and the weapon being fenced, using the official FIE t.170 wording. Tap the reason that applies. The reason is recorded and the dialog closes.
 
 If none of the listed reasons fits, type a free-text reason in the **Other reason…** field and tap **Submit**.
-
-**Language:** the reason list is available in English, French, and Spanish. Add `&lang=fr` or `&lang=es` to the scoresheet URL (e.g. `?piste=3&lang=fr`) to show reasons in that language — useful at international events where the table official may prefer a different language than the app's default English.
 
 ---
 

@@ -23,8 +23,6 @@
     <span class="nav-sep">|</span>
     <span class="nav-item" x-text="comp?.name||'Team Results'"></span>
     <div class="nav-right">
-      <span class="nav-user" x-text="user?.username||''"></span>
-      <a class="nav-item" href="#" @click.prevent="logout()">Logout</a>
     </div>
   </nav>
 </header>
@@ -32,8 +30,8 @@
   <div class="card">
     <div style="display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap">
       <h2 style="margin:0" x-text="(comp?.name||'Competition')+' — Final Results'"></h2>
-      <a :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Back to competition</a>
-      <button @click="exportFieXml()" style="margin-left:auto;font-size:.85rem"
+      <a class="director-only" :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Back to competition</a>
+      <button class="director-only" @click="exportFieXml()" style="margin-left:auto;font-size:.85rem"
               title="Download the results as an FIE XML file (CompetitionParEquipes, version 3.3)">⬇ FIE XML</button>
     </div>
     <div x-show="exportError" style="margin-top:.4rem;font-size:.85rem;color:var(--clr-danger)" x-text="exportError"></div>
@@ -86,8 +84,8 @@ function app() {
     async init() {
       if (!compId) return;
       [this.comp, this.results] = await Promise.all([
-        fetch('/api/competitions/'+compId).then(r=>r.json()),
-        fetch('/api/competitions/'+compId+'/teams/results').then(r=>r.json()).catch(()=>[]),
+        fetch('/api/public/competitions/'+compId).then(r=>r.json()),
+        fetch('/api/public/competitions/'+compId+'/team-results').then(r=>r.json()).catch(()=>[]),
       ]);
       document.title = 'Atlas — '+(this.comp?.name||'')+' Results';
     },

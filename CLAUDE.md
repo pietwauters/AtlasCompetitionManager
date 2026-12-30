@@ -470,15 +470,14 @@ Tiers" in memory / the Tier A and e-scoresheet sections below, not in this doc.
 `docs/e-scoresheet-standalone-design.md` — non-normative design doc; read directly for
 rationale. Built and verified on real Android + iOS (Safari only) hardware: PWA app
 shell, local CA + `openpiste.local` HTTPS, MQTT-over-WebSockets live piste display, card-
-reason recording, full feature parity with `public/scoresheet.html` (bout list, pool
+reason recording, full feature parity with `public/watch-scoresheet.html` (bout list, pool
 matrix, team relay banner). Pairing was rebuilt to the converged Tier A/B design (no
 longer ticket-based — see Tier A section below). **Piste-scoping still open:** a paired
 e-scoresheet credential can write to any piste's `scoresheet/*` topics, not just the one
 it's watching.
 **Hosting independence (2026-12-20):** the broker URL is a per-device setting (default
 `wss://<page host>:9002`), the card-reason list ships inside the app
-(`escoresheet/data/reasons.json`, a copy of `public/data/reasons.json` that
-`check-architecture.sh` keeps identical), and an update banner offers a reload when a new
+(`escoresheet/data/reasons.json`, the only copy; the app only uses the English part), and an update banner offers a reload when a new
 service worker takes over. The MQTT library is bundled (`escoresheet/js/vendor/`, mqtt.js 5.15.1, from `node_modules/mqtt/dist`), so nothing loads from a CDN. An "anonymous (testing only)" pairing connects with no
 credentials.
 
@@ -678,7 +677,7 @@ CRUD for pistes/strips, inline rename, strip assignment to pools. UI: `public/st
 ### Frontend layout & responsive system (complete as of 2026-07-02)
 Five shared layout classes (`.layout-form/-data/-detail/-app/-wide`) in
 `public/css/style.css`, driven by available width (never orientation). Dense tables
-reflow to cards below 700px. `opp2.html` and `scoresheet.html` got master-detail/
+reflow to cards below 700px. `opp2.html` and `watch-scoresheet.html` got master-detail/
 side-by-side interaction changes; DE bracket got a narrow-screen accordion.
 
 ### OPP2 design principle — ecosystem independence
@@ -819,12 +818,19 @@ every commit.
 ### 4. Security
 - Authentication: fully wired — session-based PIN login, roles: `admin` / `director` / `assistant` / `referee`
 - **Logging in only over HTTPS** (`docs/login-https-design.md`, 2026-12-30): over plain http there is
-  no session at all, `/login.html` leads to `/secure-login.html`, and pages can only be looked at.
+  no session at all, `/login.html` leads to `/secure-login.html`, and only the open pages work.
   Exceptions: the machine itself (localhost), and an installation without a certificate, where the
   login page warns. `middleware/auth.js` (`isPrivate`, `isSafe`), `middleware/sessions.js` (two
   cookies; `__Host-atlas` on https). Wrong PINs are limited in `lib/loginLimiter.js`. A page that
   connects to the broker needs `wss://…:9002` on https: a browser blocks `ws://` there
-- GET requests are public; mutations are gated per route (`writeOnly(role)` in `server.js`)
+- **Everything needs a login unless it is explicitly open, also reading** (`docs/login-required-design.md`,
+  2026-12-30). `middleware/access.js` has the open pages and what an `assistant` may use; a new page or route
+  is a director's by itself. Mutations are limited further per route (`writeOnly(role)` in `server.js`).
+  Open pages get their data only from `/api/public/` (`services/publicView.js`, field by field, never a date
+  of birth, only GET) and never load `/js/session-end.js`; every closed page does. `scripts/check-access.js`
+  tries every address with every role, and runs in `check-architecture.sh`
+- `watch-scoresheet.html` (until 2026-12-30 `scoresheet.html`) only shows. Card reasons are recorded on the paired
+  e-scoresheet: a browser page has no certificate, so the broker drops what it sends without telling it
 - OPP2/MQTT config and user management require `admin`; phase/bout scoring requires `director`
 - Install creates an `admin` account with a one-time PIN, forced change on first login —
   enforced server-side (`middleware/auth.js`'s `requirePinChange`, added 2026-09-03),

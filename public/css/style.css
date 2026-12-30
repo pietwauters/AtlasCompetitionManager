@@ -704,3 +704,7 @@ details.card[open] > summary::before {
 details.card[open] > summary {
   margin-bottom: 1rem;
 }
+
+/* Only for whoever may open the page or data behind it; public/js/nav.js sets the role. */
+.director-only{display:none}
+[data-role="director"] .director-only,[data-role="admin"] .director-only{display:revert}

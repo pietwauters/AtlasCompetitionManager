@@ -1,6 +1,7 @@
 # Logging in to Atlas only through the closed tube
 
-Design, 2026-12-30. Built the same day, with both proposals of chapter 7.
+Design, 2026-12-30. Built the same day, with both proposals of chapter 7. **Later the same day, looking was limited too:** the
+management pages now need a login as well, see `login-required-design.md`. Chapter 2 below is the earlier rule.
 
 ## 1. The problem
 
