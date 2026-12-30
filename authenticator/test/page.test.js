@@ -5,7 +5,9 @@ const test   = require('node:test');
 const assert = require('node:assert/strict');
 const cp = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const { deployment, PASSWORD } = require('./setup');
+const x509 = require('@peculiar/x509');
 
 async function running(t) {
   const d = deployment(t);
@@ -59,6 +61,40 @@ test('login', async (t) => {
     assert.equal((await list({ cookie })).status, 401);
   });
   assert.equal(d.cli(data, ['set-password'], 'short').status, 1);
+});
+
+// Chrome on Linux compares these bytes, OpenSSL doesn't.
+test('certificates and the CRL name the CA with exactly its own bytes', async (t) => {
+  const d = deployment(t);
+  const data = await d.create();
+  const tls = (f) => `${data}/tls/${f}`;
+  const ca = new x509.X509Certificate(fs.readFileSync(tls('ca.crt'), 'utf8'));
+  const bytes = (name) => Buffer.from(name.toArrayBuffer()).toString('hex');
+  const issuer = (f) => bytes(new x509.X509Certificate(fs.readFileSync(tls(f), 'utf8')).issuerName);
+
+  // As made before 2026-12-30: correct for OpenSSL, but with the name in another encoding.
+  const alg = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' };
+  const caKey = await crypto.subtle.importKey('pkcs8', x509.PemConverter.decodeFirst(cp.execFileSync('openssl', ['pkcs8', '-topk8', '-nocrypt', '-in', tls('ca.key')], { encoding: 'utf8' })), alg, false, ['sign']);
+  const keys = await crypto.subtle.generateKey(alg, true, ['sign', 'verify']);
+  const old = await x509.X509CertificateGenerator.create({
+    serialNumber: '7001', subject: 'O=OpenPiste, CN=openpiste.local', issuer: ca.subject, publicKey: keys.publicKey,
+    notBefore: new Date(Date.now() - 1000), notAfter: new Date(Date.now() + 300 * 86400000), signingKey: caKey, signingAlgorithm: alg,
+    extensions: [new x509.SubjectAlternativeNameExtension(['openpiste.local', 'localhost', os.hostname().toLowerCase(), `${os.hostname().toLowerCase()}.local`].map((value) => ({ type: 'dns', value })))],
+  });
+  fs.writeFileSync(tls('authenticator-web.crt'), old.toString('pem'));
+  fs.writeFileSync(tls('authenticator-web.key'), x509.PemConverter.encode(await crypto.subtle.exportKey('pkcs8', keys.privateKey), 'PRIVATE KEY'));
+  assert.notEqual(issuer('authenticator-web.crt'), bytes(ca.subjectName), 'the old way differs');
+
+  await d.startBroker();
+  const service = await d.startActive(data);
+  for (const f of ['authenticator-web.crt', 'authenticator-client.crt']) assert.equal(issuer(f), bytes(ca.subjectName), f);
+  const crl = Buffer.from(x509.PemConverter.decodeFirst(fs.readFileSync(tls('ca.crl'), 'utf8')));
+  assert.ok(crl.includes(Buffer.from(bytes(ca.subjectName), 'hex')), 'CRL');
+
+  const first = fs.readFileSync(tls('authenticator-web.crt'), 'utf8');
+  await service.stop();
+  await d.startActive(data); // the second start keeps it
+  assert.equal(fs.readFileSync(tls('authenticator-web.crt'), 'utf8'), first);
 });
 
 test('guessing the password', async (t) => {

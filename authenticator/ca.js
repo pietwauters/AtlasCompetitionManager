@@ -159,7 +159,7 @@ async function issue({ cn, publicKey, days, usage, names }) {
   const cert = await X.X509CertificateGenerator.create({
     serialNumber: serial,
     subject: `O=OpenPiste, CN=${cn}`,
-    issuer: ca.cert.subject,
+    issuer: ca.cert.subjectName, // not as text: that can change the encoding, see hasExactIssuer
     notBefore: new Date(Date.now() - 5 * 60000), // a little clock skew
     notAfter: new Date(Date.now() + days * DAY),
     publicKey,
@@ -183,6 +183,15 @@ async function generateKeyPair() {
   return crypto.webcrypto.subtle.generateKey(KEY_ALG, true, ['sign', 'verify']);
 }
 
+// Whether the certificate names the CA with exactly the same bytes as the CA itself (RFC 5280
+// §4.1.2.4). Chrome on Linux finds a CA by those: with a UTF8String in one and a
+// PrintableString in the other, it doesn't trust the certificate.
+function hasExactIssuer(certPem) {
+  const X = lib();
+  const issuer = Buffer.from(new X.X509Certificate(certPem).issuerName.toArrayBuffer());
+  return issuer.equals(Buffer.from(new X.X509Certificate(fs.readFileSync(CA_CERT, 'utf8')).subjectName.toArrayBuffer()));
+}
+
 function certificateNotAfter(certPem) {
   return new (lib().X509Certificate)(certPem).notAfter;
 }
@@ -204,7 +213,7 @@ function writeCrl(validityDays) {
     const ca = await loadCa();
     const number = takeCrlNumber();
     const crl = await X.X509CrlGenerator.create({
-      issuer: ca.cert.subject,
+      issuer: ca.cert.subjectName, // not as text: that can change the encoding, see hasExactIssuer
       thisUpdate: new Date(Date.now() - 60000),
       nextUpdate: new Date(Date.now() + validityDays * DAY),
       signingKey: ca.key,
@@ -234,6 +243,6 @@ function crlNumberExtension(n) {
 
 module.exports = {
   TLS_DIR, CA_KEY, CA_CERT, CRL_FILE,
-  verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
+  verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter, hasExactIssuer,
   recordRevocation, writeCrl, fingerprint,
 };
