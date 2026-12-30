@@ -17,6 +17,9 @@
   "author": "piet.wauters@gmail.com",
   "license": "ISC",
   "engines": { "node": ">=20.19" },
+  "allowScripts": {
+    "better-sqlite3": true
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "12.9.0",
@@ -24,7 +27,7 @@
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "mqtt": "^5.15.1",
-    "openpiste-authenticator": "https://github.com/OpenPiste/authenticator/releases/download/v1.0.0-rc.2/openpiste-authenticator-1.0.0-rc.2.tgz",
+    "openpiste-authenticator": "https://github.com/OpenPiste/authenticator/releases/download/v1.0.0-rc.3/openpiste-authenticator-1.0.0-rc.3.tgz",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

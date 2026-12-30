@@ -503,6 +503,9 @@ then). Atlas uses a fixed release, `openpiste-authenticator` in `package.json`, 
 `package-lock.json`. Rules:
 - **A change to it is made there, never in `node_modules/`.** A tag `v…` there makes the release once
   the tests pass; then change the address in Atlas's `package.json` and run `npm install`.
+- npm 12 refuses packages from an address and install scripts unless allowed: `.npmrc`
+  (`allow-remote=root`) and `allowScripts` in `package.json`. A new dependency that compiles or
+  downloads something at installation has to be added there.
 - It never depends on Atlas or on any particular CMS, and has no default data folder:
   `lib/authenticatorPaths.js` sets Atlas's when embedded, so load that before any of its files.
 - Atlas's `scripts/generate-tls-cert.sh`, `install-broker-cert.sh`, `provision-broker.sh` and
