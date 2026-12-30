@@ -125,8 +125,8 @@ form that browsers know, called *WebSockets*. Behind the door there is no differ
 
 **A password only belongs at a door with a closed tube:** 9002 and 3444. There, the tube is closed first, and only then is
 the password sent. At 1883 and 9001 there is no tube, so everybody on the network could read it. Mosquitto doesn't
-refuse a password at those two doors, so take care: if you enter the address of the broker in a web page by hand, it has to start
-with `wss://`, never with `ws://`.
+refuse a password at those two doors, so the web page has to take care of it. The scoresheet of Atlas only connects with a
+password if the address of the broker starts with `wss://`. That stands for a closed tube; `ws://` has none.
 
 At 9002 you also get in without a password. You can then do no more than at 1883. What that is, is in chapter 6.
 

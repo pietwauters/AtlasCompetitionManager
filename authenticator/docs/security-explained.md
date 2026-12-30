@@ -970,8 +970,8 @@ There is no warning in advance yet.
 - **There is one password for the pairing page,** shared by all organisers. It can be passed on or watched while somebody
   types it. The name you enter there isn't checked. Challenge-response would be better here too: browsers can do that with a
   *passkey*, and that also doesn't work on a false page. This hasn't been built.
-- **The broker doesn't refuse a password outside the tube.** Our scoresheet uses the closed tube, unless somebody
-  enters another address by hand. But a badly set up web page could send its password through a door without a tube.
+- **The broker doesn't refuse a password outside the tube.** Our scoresheet refuses to connect with a
+  password if there is no closed tube. But a badly made web page of somebody else could still send its password that way.
 - **The first meeting** (8.6) depends on the organiser comparing the fingerprint, and most people won't.
 - **The current ESP32 scoring device doesn't check the name of the broker,** only that its certificate comes
   from our CA.
