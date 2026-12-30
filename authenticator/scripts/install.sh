@@ -53,6 +53,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+for v in OLD_DATA OLD_TLS; do if [[ -n "${!v}" ]]; then printf -v "$v" '%s' "$(realpath -m "${!v}")"; fi; done
+cd / # the authenticator's user may not be allowed to read the folder this was started from
+
 echo "==> Checking"
 [[ -d /run/systemd/system ]] || fail "This needs systemd."
 command -v mosquitto >/dev/null || fail "Mosquitto is not on this machine; the authenticator must run next to it. scripts/provision-broker.sh installs it."
