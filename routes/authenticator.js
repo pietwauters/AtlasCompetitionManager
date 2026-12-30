@@ -2,7 +2,7 @@
 const express = require('express');
 const auth = require('../middleware/auth');
 const { embedded } = require('../lib/authenticatorLink');
-const { WEB_PORT } = require('../authenticator/config');
+const { WEB_PORT } = require('openpiste-authenticator/config');
 
 // The one address for pairing devices, /authenticator/. As a service the authenticator has
 // its own page with its own login; embedded, Atlas serves that same page to a director.

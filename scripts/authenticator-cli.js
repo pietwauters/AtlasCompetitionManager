@@ -15,4 +15,4 @@ if (process.argv[2] === 'restore') {
     console.log('scripts/install-broker-cert.sh, scripts/sync-mosquitto-tier-a.sh, and start Atlas.');
   });
 }
-require('../authenticator/cli');
+require('openpiste-authenticator/cli');

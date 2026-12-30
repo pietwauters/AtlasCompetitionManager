@@ -5,4 +5,4 @@
 # It takes no arguments, on purpose.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-exec bash "$DIR/authenticator/scripts/push-tier-a-crl.sh" "$DIR/data/tls"
+exec bash "$DIR/node_modules/openpiste-authenticator/scripts/push-tier-a-crl.sh" "$DIR/data/tls"

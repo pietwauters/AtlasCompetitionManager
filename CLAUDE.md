@@ -496,21 +496,22 @@ much simpler two-sync-point paper-scoresheet replacement instead) are different
 problems. Whichever mode is built, both sync points must be standardized OPP2 messages,
 not an Atlas-specific REST call — no such message exists in the spec yet.
 
-### `authenticator/` — the provisioning authority, MIT, own boundary (2026-12-20)
-The CA, pairing, the Tier B credential pool, the CRL and the setup of the broker. **MIT-licensed**
-(SPDX header in every file), unlike the rest of Atlas, because it moves to its own repository:
-`docs/authenticator-step8-design.md`. Ready for that since 2026-12-28 (step 8a). Rules:
-- Nothing under `authenticator/` may require Atlas code, name an Atlas path or depend on a
-  particular CMS. It has no default data folder: `lib/authenticatorPaths.js` sets Atlas's when
-  embedded, so load that before any of its files.
-- Its scripts are in `authenticator/scripts/`. Atlas's `scripts/generate-tls-cert.sh`,
-  `install-broker-cert.sh`, `provision-broker.sh` and `push-tier-a-crl.sh` only call those with
-  Atlas's folders. Embedded command line: `node scripts/authenticator-cli.js`.
-- Explained for people without a security background: `authenticator/docs/security-explained.md`
-  (ideas) and `security-components.md` (services, users, files, Mosquitto). Keep both, and their list
-  of open points, true when the behaviour changes.
-- Its own tests: `cd authenticator && npm ci && npm test` (real Mosquitto, no root).
-- Atlas's other rules still apply; `scripts/check-architecture.sh` checks it too.
+### The authenticator — its own repository, a package here (2026-12-30)
+The CA, pairing, the Tier B credential pool, the CRL and the setup of the broker are in
+**https://github.com/OpenPiste/authenticator** (MIT, public; Atlas had it in `authenticator/` until
+then). Atlas uses a fixed release, `openpiste-authenticator` in `package.json`, with its checksum in
+`package-lock.json`. Rules:
+- **A change to it is made there, never in `node_modules/`.** A tag `v…` there makes the release once
+  the tests pass; then change the address in Atlas's `package.json` and run `npm install`.
+- It never depends on Atlas or on any particular CMS, and has no default data folder:
+  `lib/authenticatorPaths.js` sets Atlas's when embedded, so load that before any of its files.
+- Atlas's `scripts/generate-tls-cert.sh`, `install-broker-cert.sh`, `provision-broker.sh` and
+  `push-tier-a-crl.sh` only call its scripts with Atlas's folders. Embedded command line:
+  `node scripts/authenticator-cli.js`.
+- Its documents `security-explained.md` and `security-components.md` explain the security to people
+  without that background: keep them and their list of open points true when behaviour changes.
+- `install.sh` makes it a service on a new installation with the broker on the same machine;
+  otherwise `scripts/authenticator-missing.sh` says what to do.
 
 ### Tier A (certificate-based) device provisioning — complete, 2026-07-14/15
 Implements `docs/deployment.md` §8 (formerly `level2.md` §30.5): embedded/native components authenticate with a TLS
@@ -532,21 +533,19 @@ Splitting the provisioning authority (CA, tickets, Tier A/B) out of Atlas; plan 
 Two modes, `AUTHENTICATOR` in `.env`: **service** (own user `openpiste-auth`, systemd,
 code in `/opt/openpiste-authenticator`, CA and database in `/var/lib/openpiste-authenticator`)
 and **embedded** (default: inside Atlas, data in `data/`). Rules:
-- Atlas code uses only `lib/authenticatorLink.js`, never `require('../authenticator')`:
+- Atlas code uses only `lib/authenticatorLink.js`, never `require('openpiste-authenticator')`:
   that would create an authenticator database in Atlas's own `data/` in service mode.
-- Nothing under `authenticator/` may require Atlas code or hold a system path (paths come
-  from `authenticator/config.js`), and nothing there may depend on systemd.
-- Pairing has one page, `authenticator/web/`, and one address in Atlas, `/authenticator/`
+- Pairing has one page, the authenticator's, and one address in Atlas, `/authenticator/`
   (`routes/authenticator.js`): as a service it forwards to the authenticator's own page on
   port 3444 with its own password; embedded, Atlas serves it to a director. Never add pairing,
   revoking or credentials to Atlas itself: over the socket Atlas may only ask for the
-  warnings in `authenticator/client.js`'s `METHODS` (`docs/authenticator-step4-design.md`).
+  warnings in its `client.js`'s `METHODS` (`docs/authenticator-step4-design.md`).
 - **Who may write without a certificate** is a choice (2026-12-30, `docs/authenticator-paired-only-design.md`):
   `sudo openpiste-authenticator access paired-only|open`. Paired-only is normal and the default for a
   new installation; open is only for testing, and is what an older installation keeps. Announced by
   the presence of `provisioning_tiers` in the authenticator's `connection` message; Atlas reads it in
   `lib/brokerAccess.js` and shows a notice while the system is open.
-- Service mode runs a copy: after changing `authenticator/`, run `sudo bash
+- Service mode runs a copy: after a new release in `package.json`, run `npm ci` and `sudo bash
   scripts/install-authenticator-service.sh --update` (`sudo update.sh` does it too).
 
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
@@ -554,7 +553,7 @@ Two, both in Node only (a venue may have no internet to install a program):
 - **Atlas:** `services/backup.js` (admin page, `scripts/backup-atlas.js`,
   `scripts/restore-atlas.sh`). Not encrypted, so it may never hold keys, sessions or device
   passwords: a new table with secrets has to be cleared in `create()`.
-- **Authenticator:** `authenticator/backup.js`, `backupFile.js` (scrypt + AES-256-GCM),
+- **Authenticator** (in its repository): `backup.js`, `backupFile.js` (scrypt + AES-256-GCM),
   `restore.js` (never loads `db.js`). `openpiste-authenticator restore` also makes new
   certificates for Atlas and the broker, and skips ahead in the certificate numbers.
 
@@ -716,7 +715,7 @@ active at the exact moment of a real connection attempt.
 `scripts/push-tier-a-crl.sh` holds just the privileged part (copy to `/etc/mosquitto/certs`,
 reload), so it alone needs passwordless sudo; the authenticator rewrites the CRL itself first,
 under its own user, so no file ends up root-owned. It runs by itself at every start and weekly
-(`authenticator/crlRenewal.js`), after every revocation, and from the pairing page. As a
+(its `crlRenewal.js`), after every revocation, and from the pairing page. As a
 service the sudoers rule is installed; embedded, the operator adds it once:
 `<app-user> ALL=(root) NOPASSWD: <path-to>/scripts/push-tier-a-crl.sh`.
 
@@ -877,8 +876,9 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `lib/deFormation.js` | FIE DE tableau seeding (buildSeedPositions, buildDE) |
 | `lib/opp2Client.js` | OPP2 MQTT client singleton |
 | `lib/authenticatorLink.js` | Atlas's only way to the authenticator, embedded or over its local socket |
-| `scripts/install-authenticator-service.sh` | Makes the authenticator its own service (calls `authenticator/scripts/install.sh`); `--update`, `--revert` |
-| `authenticator/scripts/authenticator-ctl.sh` | `sudo openpiste-authenticator acl\|crl\|update\|issue-cms\|server-cert\|status` |
+| `scripts/install-authenticator-service.sh` | Makes the authenticator its own service (calls the package's `scripts/install.sh`); `--update`, `--revert` |
+| `scripts/authenticator-missing.sh` | Whether this machine should have that service and hasn't; `--explain` for `install.sh` and `update.sh` |
+| `openpiste-authenticator`: `scripts/authenticator-ctl.sh` | `sudo openpiste-authenticator acl\|crl\|update\|issue-cms\|server-cert\|status` |
 | `lib/opp2Composer.js` | Builds/publishes OPP2 messages (fencers, match, score, record) |
 | `services/phases.js` | Orchestrator: findById/findByCompetition, close/simulate/reopen/delete (mixed pool+DE logic), re-exports the two files below |
 | `services/poolPhases.js` | Pool-specific: calcOptions, create, calculateRankings |

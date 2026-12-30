@@ -10,7 +10,7 @@
 #
 # Tier B: one username/password per device, all non-revoked pool entries valid at the
 # broker regardless of whether they've been assigned to a device yet (assignment is
-# pure Atlas-DB bookkeeping — see authenticator/pairing.js's assignCredential — the broker
+# pure Atlas-DB bookkeeping — see the authenticator's pairing.js's assignCredential — the broker
 # doesn't distinguish "free" from "assigned", only "revoked" from "not revoked").
 #
 # Tier A: certificates authenticate via `use_identity_as_username true` on listener
@@ -44,11 +44,11 @@
 # Tier B pool, revoked a Tier B device, or added slots.
 #
 # Pairing a Tier A device needs no run of this script: the file already holds a rule for
-# every slot (authenticator/slots.js). More slots: node scripts/authenticator-cli.js add-slots
+# every slot (the authenticator's slots.js). More slots: node scripts/authenticator-cli.js add-slots
 # apparatus 20, then this script.
 
-# The files themselves are made by authenticator/broker/mosquitto.js, the installation in
-# /etc/mosquitto by authenticator/scripts/push-broker-files.sh. When the authenticator runs as its own
+# The files themselves are made by the authenticator's broker/mosquitto.js, the installation in
+# /etc/mosquitto by its scripts/push-broker-files.sh. When the authenticator runs as its own
 # service (docs/authenticator-step3-design.md) this only calls its control command.
 
 set -euo pipefail
@@ -69,7 +69,7 @@ if [[ $EUID -eq 0 && "$OWNER" != root ]]; then
   CLI=(sudo -u "$OWNER" "${CLI[@]}")
 fi
 "${CLI[@]}" broker-files "$TMP"
-bash "$DIR/authenticator/scripts/push-broker-files.sh" "$TMP"
+bash "$DIR/node_modules/openpiste-authenticator/scripts/push-broker-files.sh" "$TMP"
 "${CLI[@]}" broker-files-installed "$TMP"
 
 echo ""

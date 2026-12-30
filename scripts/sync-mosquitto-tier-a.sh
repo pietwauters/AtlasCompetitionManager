@@ -6,7 +6,7 @@
 #
 # Does three things, all idempotent (safe to re-run):
 #   1. Rewrites data/tls/ca.crl with a new validity period. Atlas also does this by
-#      itself, at every start and weekly (authenticator/crlRenewal.js).
+#      itself, at every start and weekly (the authenticator's crlRenewal.js).
 #   2. One-time listener config on 8883 (TLS, already exists): flips
 #      require_certificate false -> true, adds use_identity_as_username true (so a
 #      cert's CN becomes the ACL username — see sync-mosquitto-scoresheet-acl.sh's
@@ -14,7 +14,7 @@
 #      rejected at the TLS handshake). 9001/9002 (Tier B/anonymous) are untouched —
 #      Tier A is additive on its own already-existing listener, not a breaking change.
 #   3. Pushes the ACL and data/tls/ca.crl to the broker. Run this
-#      again any time after authenticator/provisioning.js's revokeCertificate
+#      again any time after the authenticator's provisioning.js's revokeCertificate
 #      regenerates the CRL — same "revoke is logical in the authenticator's DB until this runs"
 #      two-step shape as Tier B (see scripts/sync-mosquitto-scoresheet-acl.sh's own
 #      revoke note).
@@ -23,7 +23,7 @@
 #   ./scripts/sync-mosquitto-tier-a.sh
 #
 # Expects data/tls/ca.crt to exist (scripts/generate-tls-cert.sh) and, once at least
-# one device has been provisioned, data/tls/ca.crl (authenticator/provisioning.js creates
+# one device has been provisioned, data/tls/ca.crl (the authenticator's provisioning.js creates
 # it lazily on first issuance/revocation — an empty/no-revocations CRL is fine).
 #
 # 2026-08-24: step 2/3's privileged commands (CRL push, conf rewrite, restart) moved
@@ -32,7 +32,7 @@
 # that privileged tail without also elevating step 1's unprivileged CRL regeneration
 # (which must keep running as the same unprivileged user that owns data/tls/, or a
 # sudo'd whole-script run would leave those files root-owned — see
-# authenticator/provisioning.js's pushCrlToBroker() and push-tier-a-crl.sh's own header).
+# the authenticator's provisioning.js's pushCrlToBroker() and push-tier-a-crl.sh's own header).
 # No behavior change for this script's own plain/manual invocation.
 
 set -euo pipefail

@@ -104,6 +104,19 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 3d. The authenticator belongs next to the broker: it pairs the devices and decides who may
+#     send scores. On a new installation with the broker on this machine, step 9b makes it a
+#     service, with the CA and all certificates. An installation that already has its own CA
+#     only gets a message at the end, because Atlas and the broker then stop for a moment.
+#     ATLAS_SKIP_CERTIFICATE: the first boot of a Pi image does it itself.
+# ---------------------------------------------------------------------------
+INSTALL_SERVICE=false
+if [[ -z "${ATLAS_SKIP_CERTIFICATE:-}" && ! -f "$APP_DIR/data/tls/ca.key" ]] \
+   && bash "$APP_DIR/scripts/authenticator-missing.sh"; then
+  INSTALL_SERVICE=true
+fi
+
+# ---------------------------------------------------------------------------
 # 4. Initialise / migrate database (idempotent — safe to re-run)
 # ---------------------------------------------------------------------------
 echo "==> Initialising database"
@@ -139,10 +152,10 @@ chmod 600 "$APP_DIR/.env"
 # ---------------------------------------------------------------------------
 # 5a. The certificate for HTTPS: without it, others on the network can read the PINs
 #     (docs/login-https-design.md). Only when there is none. As a service, the
-#     authenticator makes it (scripts/install-authenticator-service.sh).
+#     authenticator makes it (step 9b).
 # ---------------------------------------------------------------------------
 if [[ ! -f "$APP_DIR/data/tls/server.crt" || ! -f "$APP_DIR/data/tls/server.key" ]] \
-   && [[ -z "${ATLAS_SKIP_CERTIFICATE:-}" && ! -x /usr/local/sbin/openpiste-authenticator ]]; then
+   && [[ $INSTALL_SERVICE == false && -z "${ATLAS_SKIP_CERTIFICATE:-}" && ! -x /usr/local/sbin/openpiste-authenticator ]]; then
   echo "==> Making the certificate for HTTPS"
   sudo -u "$APP_USER" bash "$APP_DIR/scripts/generate-tls-cert.sh" 2>&1 | sed 's/^/    /' \
     || echo "  !! No certificate, see above. Run scripts/generate-tls-cert.sh once that is solved."
@@ -256,9 +269,29 @@ echo "==> Provisioning scoresheet MQTT credential pool"
 sudo -u "$APP_USER" node "$APP_DIR/scripts/seed-credential-pool.js" 2>&1 | sed 's/^/    /'
 
 # ---------------------------------------------------------------------------
+# 9b. The authenticator as a service (step 3d). It asks who may send scores, and takes "only
+#     paired devices" when there is nobody to answer.
+# ---------------------------------------------------------------------------
+if $INSTALL_SERVICE; then
+  echo "==> Installing the authenticator: CA, certificates, broker access"
+  if bash "$APP_DIR/scripts/install-authenticator-service.sh"; then
+    if [[ -t 0 ]]; then
+      echo ""
+      echo "Choose a password for the pairing page:"
+      /usr/local/sbin/openpiste-authenticator password \
+        || echo "  !! No password yet. Run: sudo openpiste-authenticator password"
+    fi
+  else
+    echo "  !! The authenticator is not installed, see above. Atlas works, but devices can't be"
+    echo "     paired and nobody can log in from another computer. Once that is solved, run:"
+    echo "       sudo bash scripts/install-authenticator-service.sh"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 10. CMS's own Tier A client certificate (Atlas authenticates to the broker
 #     itself instead of connecting anonymously — see
-#     authenticator/provisioning.js's issueCmsCertificate). Skipped if one already
+#     openpiste-authenticator's issueCmsCertificate). Skipped if one already
 #     exists so re-running install.sh (e.g. an upgrade) doesn't needlessly
 #     reissue/supersede it. Needs the local CA (generate-tls-cert.sh) to
 #     already exist — same prerequisite as the HTTPS listener, so an install
@@ -274,7 +307,9 @@ sudo -u "$APP_USER" node "$APP_DIR/scripts/issue-cms-certificate.js" 2>&1 | sed 
 # regenerates the ACL/passwd files from the authenticator's DB each time (this also picks
 # up the CMS certificate above, since it reads tier_a_certificates
 # generically — no separate call needed for it).
-if command -v mosquitto &>/dev/null; then
+if $INSTALL_SERVICE; then
+  : # step 9b did all of this
+elif command -v mosquitto &>/dev/null; then
   echo "==> Pushing scoresheet credentials to the local Mosquitto broker"
   bash "$APP_DIR/scripts/sync-mosquitto-scoresheet-acl.sh" \
     || echo "  !! Not pushed, see above. Run scripts/sync-mosquitto-scoresheet-acl.sh once that is solved."
@@ -296,6 +331,9 @@ else
   echo "       ./scripts/sync-mosquitto-scoresheet-acl.sh"
   echo "       ./scripts/sync-mosquitto-tier-a.sh"
   echo ""
+  echo "     The authenticator, which pairs devices, belongs on the machine with the broker:"
+  echo "       https://github.com/OpenPiste/authenticator"
+  echo ""
 fi
 
 APP_PORT=$(grep -E '^PORT=' "$APP_DIR/.env" | cut -d= -f2 | tr -d ' ' || echo 3001)
@@ -311,6 +349,12 @@ if [[ -f "$APP_DIR/data/tls/server.crt" ]]; then
 else
   echo " Login     : http://$(hostname -I | awk '{print $1}'):${APP_PORT}/login.html"
 fi
+if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
+  echo " Pairing   : https://openpiste.local:3444"
+fi
 echo " Status : sudo -u $APP_USER pm2 status"
 echo " Logs   : sudo -u $APP_USER pm2 logs atlas"
 echo "========================================================"
+if ! $INSTALL_SERVICE && [[ -z "${ATLAS_SKIP_CERTIFICATE:-}" ]]; then
+  bash "$APP_DIR/scripts/authenticator-missing.sh" --explain || true
+fi
