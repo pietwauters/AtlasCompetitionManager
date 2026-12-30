@@ -241,7 +241,8 @@ The weakness: *to prove that you know the secret, you have to give it away.* Som
 the network sees the word go by. From then on, their laptop can send the same word, and the broker sees no
 difference.
 
-So we are looking for a way to prove that you have a secret, without ever saying it.
+So we are looking for a way to prove that you have a secret, without ever saying it. (Later we will use a password in two
+places after all, but only once nobody can read along any more: see chapter 9.)
 
 ### 4.2 The key idea: ask a question that only the real one can answer
 
@@ -475,8 +476,8 @@ sequenceDiagram
 **For us this means:** the device proves its identity once, when it connects. After that, whatever comes out
 of this tube was put in by apparatus-07, and hasn't been changed.
 
-That nobody can read along is an extra. We don't need it for the scores, but we do for passwords
-(chapter 9).
+That nobody can read along is an extra. We don't need it for the scores, but we do for passwords. For those, there is
+one fixed rule: **first the tube, and only then the password** (chapter 9).
 
 ## 7. Are you allowed to do this?
 
@@ -567,7 +568,8 @@ So the level of security is a **choice**, and it is made by whoever sets up the 
 | Work for the organiser | none | pair each device once, and withdraw lost ones |
 | What it protects against | nothing: the situation of chapter 2 | everything in this document |
 
-Neither is wrong. What matters is that somebody has really decided it, knowing what it means.
+**Only paired devices is the normal choice.** An open system is an exception, for testing, development or a quick
+setup where security doesn't matter. Whoever chooses it has to do so knowingly, and never for a competition.
 
 **Everybody has to know which choice was made.** The broker can be strict or open, but a scoring device or
 the competition software can't see that by itself. So the system has to tell them. Each can then decide for itself
@@ -606,8 +608,9 @@ code, and may well approve the wrong one.
 ### 8.4 The other way round: the organiser brings the code
 
 So we turn it around. The authenticator makes up the code, and shows it only to the organiser, on a web page
-that is protected with a password: the **pairing page**. The organiser types the code into the device. At
-that moment, only the organiser and that device know it.
+that is protected with a password: the **pairing page**. The page and its password only go through a closed tube, so
+nobody can read along (more about that password in 9.7). The organiser types the code into the device. At that
+moment, only the organiser and that device know it.
 
 This is called **pairing**, a word you may know from Bluetooth headphones:
 
@@ -716,7 +719,8 @@ for a scoresheet. The authenticator makes up a name and a long random password, 
 
 The password must not go over the network unprotected, and nobody wants to type a long random password on a phone.
 So the page shows it as a QR code, and the referee's phone scans it from the organiser's screen. Only
-somebody who is standing at that screen can do so.
+somebody who is standing at that screen can do so. The password reaches that screen through the closed tube of the
+pairing page, and later goes from the phone to the broker through the closed tube of 9.3.
 
 ### 9.5 Is this as good as a certificate?
 
@@ -741,6 +745,33 @@ The OpenPiste specification, the rules that all manufacturers of these devices f
 - **Tier B:** with a name and a password. **Only for parts of the system that are web pages.**
 
 If nothing in your system is a web page that has to write, you don't need Tier B at all.
+
+### 9.7 The most important password: that of the pairing page
+
+There is a second web page with a password: the pairing page itself. Whoever can log in there decides which devices
+get in. So is all our security behind one simple password after all?
+
+**Reading along gives nothing.** The order is the same as in 9.3: first the tube, then the password. The pairing page can only
+be reached with `https`, so the tube is closed before the organiser types anything. You log in to your bank in the
+same way.
+
+**The weak spot is a false page.** A closed tube is of no use if the laptop in the stands is at the other end. The laptop can
+show a page that looks exactly like ours, and wait for the organiser to type the password. The browser can tell the
+difference, because the laptop has no certificate signed by our CA. But it can only do so if our CA is installed on
+the organiser's computer. If not, the browser warns about our real page too, and then people get used to
+clicking the warning away. So there are two rules:
+
+- install our CA on the computer that you use for pairing. Do that before the competition, on a network without strangers,
+  because this is a first meeting, as in 8.6;
+- if the browser warns about the certificate, **don't type the password**.
+
+**Guessing takes too long.** The password has at least ten characters. After ten wrong attempts, only one attempt per
+minute is accepted.
+
+**And if somebody gets hold of it all the same?** Then they can pair their own devices, withdraw yours, and see the
+QR codes of the scoresheets. That is serious, but it isn't the end: the private key of the CA can't be reached through the
+page, and neither can the rules of the broker. So you can put it right without pairing everything again.
+[The second document](security-components.md#94-somebody-knows-the-password-of-the-pairing-page) tells how.
 
 ## 10. A device is lost. Now what?
 
@@ -871,7 +902,7 @@ to wait.
 | Who are you? | The device answers a new challenge with its own key, and its certificate shows whose key that is | Challenge-response, key pair, certificate, CA | 4, 5 |
 | Changed on the way? | A closed tube between device and broker | TLS | 6 |
 | Are you allowed to do this? | The broker has a list of who may write where | Access control list (ACL) | 7 |
-| Can others read it? | The scores: yes. The passwords of web pages only go through the closed tube, and private keys are never sent | TLS | 6, 9 |
+| Can others read it? | The scores: yes. Passwords are only sent once the tube is closed, and private keys are never sent | TLS | 6, 9 |
 | How do you get in? | The organiser vouches for you, with a code or a QR code | Pairing | 8, 9 |
 | How do you get out? | A list of certificates that no longer count | CRL | 10 |
 
@@ -884,7 +915,8 @@ chose them because inventing your own security almost always goes wrong.
 
 | Somebody… | What happens | Chapter |
 |---|---|:---:|
-| reads along on the WiFi | They see scores, which are public. Private keys are never sent | 3, 4 |
+| reads along on the WiFi | They see scores, which are public. Passwords only go through the closed tube, and private keys are never sent | 3, 4, 9 |
+| makes a false pairing page | The browser warns, if our CA is installed on that computer. Whoever types the password all the same, gives it away | 9.7 |
 | copies the certificate of apparatus-07 | It is useless without its private key | 5 |
 | makes their own CA and certificates | The broker refuses them | 5 |
 | sets up a false broker | A paired device refuses it | 5 |
@@ -900,6 +932,7 @@ chose them because inventing your own security almost always goes wrong.
 |---|---|:---:|
 | uses a paired remote control to send scores as a scoring device | The broker throws them away: wrong role | 7 |
 | photographs a referee's QR code | They can write on scoresheets until you withdraw that password | 9 |
+| learns the password of the pairing page | They can pair and withdraw devices, until you change the password. They can't reach the key of the CA | 9.7 |
 | steals a paired scoring device | They can use it until you withdraw its certificate, so do that at once | 10 |
 | steals the server | They have the private key of the CA, and can do everything. Make a new CA and pair every device again | 5 |
 | steals a backup of the authenticator | It is encrypted, so it is of no use without its password | |
@@ -934,6 +967,11 @@ There is no warning in advance yet.
 
 ### 13.3 Smaller points
 
+- **There is one password for the pairing page,** shared by all organisers. It can be passed on or watched while somebody
+  types it. The name you enter there isn't checked. Challenge-response would be better here too: browsers can do that with a
+  *passkey*, and that also doesn't work on a false page. This hasn't been built.
+- **The broker doesn't refuse a password outside the tube.** Our scoresheet uses the closed tube, unless somebody
+  enters another address by hand. But a badly set up web page could send its password through a door without a tube.
 - **The first meeting** (8.6) depends on the organiser comparing the fingerprint, and most people won't.
 - **The current ESP32 scoring device doesn't check the name of the broker,** only that its certificate comes
   from our CA.

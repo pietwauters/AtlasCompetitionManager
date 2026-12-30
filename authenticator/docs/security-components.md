@@ -6,8 +6,17 @@ server: which programs run there, why there are so many users and files, and wha
 work.
 
 It is for whoever installs or looks after the server. The words of part 1 are used here without explaining them
-again; its [word list](security-explained.md#14-words-used) helps if you have forgotten one. Everything here
-is about a server with Linux.
+again; its [word list](security-explained.md#14-words-used) helps if you have forgotten one.
+
+> **This is one way to do it.** This document describes how the authenticator in this repository works today, on a
+> server with Linux and with Mosquitto as the broker. The later chapters in particular are about our own choices: the
+> names of the users, the folders, the script, the commands.
+>
+> The ideas of part 1 don't depend on these choices. Somebody else can build an authenticator that works
+> differently inside, or use another broker. What every system has to have in common is in the OpenPiste specification, in
+> [deployment.md](https://github.com/OpenPiste/protocols/blob/main/docs/deployment.md).
+>
+> How to do this on Windows or macOS is not described here.
 
 1. [Three programs on one server](#1-three-programs-on-one-server)
 2. [The doors of the server](#2-the-doors-of-the-server)
@@ -114,7 +123,16 @@ flowchart LR
 Why do web pages have doors of their own? A web page can't use MQTT directly. It has to pack the messages in a
 form that browsers know, called *WebSockets*. Behind the door there is no difference.
 
+**A password only belongs at a door with a closed tube:** 9002 and 3444. There, the tube is closed first, and only then is
+the password sent. At 1883 and 9001 there is no tube, so everybody on the network could read it. Mosquitto doesn't
+refuse a password at those two doors, so take care: if you enter the address of the broker in a web page by hand, it has to start
+with `wss://`, never with `ws://`.
+
 At 9002 you also get in without a password. You can then do no more than at 1883. What that is, is in chapter 6.
+
+*The pairing page can also be part of the competition software, without a service of its own. Then it has no door 3444 and no
+password: you log in to the competition software. In that case, use the `https` address of that software, for the
+same reason.*
 
 ## 3. Keeping the programs apart
 
@@ -160,16 +178,33 @@ reach the key of the CA.
 For the two questions there is also a *group*, `openpiste-auth-admin`. Only the user of the CMS is in it. Other
 programs on the server can't ask them.
 
-### 3.3 One exception: the script that runs as root
+### 3.3 Mosquitto may read its lists, but not change them
 
-This separation causes one difficulty. The lists of Mosquitto belong to `root`, so the authenticator can't change
-them. That is what we want. But when you withdraw a stolen device at eight in the evening, the new list of
+Mosquitto works with a few lists: who may write what, the passwords, and the withdrawn certificates. It runs as
+its own user, `mosquitto`. So it seems logical that these lists belong to that user too.
+
+But Mosquitto only has to *read* them. And it is the program that everybody in the hall connects to. Suppose
+somebody finds a fault in it and takes it over. If the lists belonged to `mosquitto`, the intruder could change
+them: give themselves every right, and keep it, even after a restart.
+
+So running a program and changing its files are two different things:
+
+| | Who |
+|---|---|
+| runs the program | `mosquitto` |
+| may read the lists | `mosquitto` |
+| may change the lists | only `root`, the administrator |
+
+### 3.4 One exception: the script that runs as root
+
+This causes one difficulty. The authenticator is yet another user, so it can't change the lists of Mosquitto
+either. That is what we want. But when you withdraw a stolen device at eight in the evening, the new list of
 withdrawn certificates has to get to Mosquitto at once, without an administrator.
 
 We could make the authenticator `root`. Then a fault in it would open the whole server. So we allow it exactly
 one thing: it may start one fixed script as `root`, called `push-tier-a-crl.sh`. That script puts the list of
-withdrawn certificates in place, makes sure that Mosquitto uses it, and does nothing else. It belongs to `root`, so the
-authenticator can't change what is in it.
+withdrawn certificates in place, makes sure that Mosquitto uses it, and does nothing else. The script itself
+belongs to `root` too, so the authenticator can't change what is in it.
 
 The rules about who may write what are *not* included. Whoever can change those can open the whole system. So
 for that, an administrator is needed, with a command on the server.
@@ -235,12 +270,15 @@ flowchart TD
   c1 -- yes --> c2{"Expired, or<br>withdrawn?"}
   c2 -- yes --> refuse
   c2 -- no --> name1["Name = the name<br>in the certificate"]
-  port -- "9002, 9001, 1883" --> p1{"Gives a name<br>and password?"}
+  port -- "9002 (closed tube),<br>9001, 1883 (no tube)" --> p1{"Gives a name<br>and password?"}
   p1 -- no --> anon["No name:<br>anonymous"]
   p1 -- yes --> p2{"Correct?"}
   p2 -- no --> refuse
   p2 -- yes --> name2["Name = the<br>name given"]
 ```
+
+The diagram shows what Mosquitto does, not what you should do. A name and password belong only at 9002, where the
+tube is already closed (2.2).
 
 ### 5.3 May this name write here?
 
@@ -292,7 +330,36 @@ has to say.* For example `openpiste/7/apparatus/score`, or `openpiste/12/apparat
 
 The authenticator makes this file. Don't change it yourself: the next time it is made, your changes are gone.
 
-### 6.2 The three parts of the file
+### 6.2 First a choice: may somebody without a name write?
+
+A rule like the one above starts with a name. But what about a device that shows no certificate, and so has no
+name? Before anybody can write the rules, somebody has to answer that question. It is the choice of
+[chapter 7.5 of part 1](security-explained.md#75-how-strict-somebody-has-to-choose), and it belongs to whoever sets up
+the broker.
+
+**The normal answer is no.** Without a name you may read, and ask to be paired. Nothing else. This is called *only
+paired devices*. Every score then comes from a device that somebody has allowed, and you can withdraw that
+permission.
+
+**The exception is yes.** Scoring devices, remote controls and video systems may then write without being
+paired. This is called an *open* system. Why would you ever allow that? Because pairing is work, and sometimes there is
+nothing to protect:
+
+- you are developing or testing a device, and want to try it out at once;
+- you want to show the system to somebody, or set it up quickly for a training evening in the club.
+
+The price is high: anybody on the network can send a score for any piste, and nobody can tell it from a real one.
+Withdrawing a device doesn't help either: it simply comes back without a certificate. So **don't use an open system
+at a competition**, or anywhere else where the result matters.
+
+Even in an open system, two things always need a name: the competition software and the scoresheet.
+
+> **Not built yet.** At the moment you can't make this choice: every installation is open. The question will
+> be asked when the broker is set up. See [chapter 13.1 of part 1](security-explained.md#131-the-choice-of-75-cant-be-made-yet).
+
+### 6.3 What is in the file
+
+The file has two parts that are always there, and one that depends on the choice.
 
 **For everybody,** with or without a name: read everything, and ask to be paired.
 
@@ -301,9 +368,9 @@ pattern read #
 pattern write openpiste/_system/provision/request
 ```
 
-**For somebody without a name.** These lines are the "open" system of
-[chapter 7.5 of part 1](security-explained.md#75-how-strict-somebody-has-to-choose): scoring devices, remote controls
-and video systems may write without a certificate.
+**For each name:** the one place where it may write, as for apparatus-07 in 6.1.
+
+**Only in an open system,** for somebody without a name:
 
 ```
 topic write openpiste/+/apparatus/#
@@ -311,24 +378,27 @@ topic write openpiste/+/remote/#
 topic write openpiste/+/var/#
 ```
 
-Whether these lines are there should be a choice of whoever sets up the broker. **That choice still has to be
-built:** at the moment they are always there. (There are also two such lines for experimental extensions of the
-ESP32 scoring device.)
+There is no name above these lines, and that is exactly what they mean: they are for everybody who doesn't have one. With
+only paired devices, these lines are not in the file. What isn't allowed anywhere in the file is forbidden.
 
-**For each name,** one place where it may write, as for apparatus-07 above.
+### 6.4 The result
 
-### 6.3 The result
+This is who may write what:
 
-| | `apparatus` | `remote` | `var` | `scoresheet` | `software` | ask to be paired | answer to that |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Scoring device | ✓ | | | | | ✓ | |
-| Remote control | | ✓ | | | | ✓ | |
-| Video referee system | | | ✓ | | | ✓ | |
-| Scoresheet | | | | ✓ | | ✓ | |
-| Competition software | | | | | ✓ | ✓ | |
-| Authenticator | | | | | | ✓ | ✓ |
-| Anonymous, in an open system | ✓ | ✓ | ✓ | | | ✓ | |
-| Anonymous, with only paired devices | | | | | | ✓ | |
+| | `apparatus` | `remote` | `var` | `scoresheet` | `software` | answer a pairing request |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Scoring device | ✓ | | | | | |
+| Remote control | | ✓ | | | | |
+| Video referee system | | | ✓ | | | |
+| Scoresheet | | | | ✓ | | |
+| Competition software | | | | | ✓ | |
+| Authenticator | | | | | | ✓ |
+| No name, with only paired devices | | | | | | |
+| No name, in an open system (the exception) | ✓ | ✓ | ✓ | | | |
+
+*Asking* to be paired is not in the table, because the file allows that to everybody. It is meant for new devices, which
+don't have a name yet. The competition software and the authenticator never need it: they get their certificate during the
+installation.
 
 The last column matters: only the authenticator may answer a pairing request. Otherwise the laptop in the stands
 could hand out certificates of its own CA to new devices.
@@ -354,6 +424,11 @@ A name without a device does no harm, because nobody has a certificate for it.
 | scoring devices, remote controls, scoresheets as an app | 60 each | `sudo openpiste-authenticator add-slots apparatus 20` |
 | video referee systems | 20 | `sudo openpiste-authenticator add-slots var 10` |
 | scoresheets as a web page | none: make some first, a name and password for each phone | `sudo openpiste-authenticator add-credentials 10` |
+
+Sixty scoring devices may seem a lot for one competition. But the same server often goes from one competition to the
+next, while the equipment around it changes: other scoring devices this time, another video system the next. Each
+of them is paired once and keeps its name, also when it isn't there. So after a while, many more devices are paired than
+you ever use in one competition.
 
 After a device has been withdrawn, its name isn't used for a day. It could still be connected under that name, and
 otherwise it would get its rights back together with the new device.
@@ -410,7 +485,7 @@ password, or who takes the disk home.
 
 ### 9.1 A lost device with a certificate
 
-You click "Revoke" on the pairing page. Now the script of 3.3 does its work:
+You click "Revoke" on the pairing page. Now the script of 3.4 does its work:
 
 ```mermaid
 sequenceDiagram
@@ -447,6 +522,20 @@ steps:
 2. On the server: `sudo openpiste-authenticator acl`
 
 **The password works until you have done step 2.**
+
+### 9.4 Somebody knows the password of the pairing page
+
+Why this password matters is in [chapter 9.7 of part 1](security-explained.md#97-the-most-important-password-that-of-the-pairing-page).
+Do this, in this order:
+
+1. Change the password: on the pairing page, or on the server with `sudo openpiste-authenticator password`. Everybody else is
+   logged out at once.
+2. Withdraw every device in the list that you don't recognise.
+3. Withdraw the passwords of the scoresheets, run `sudo openpiste-authenticator acl`, and give the phones new ones. The
+   QR codes may have been seen.
+4. Pair again what was withdrawn wrongly.
+
+A new CA isn't needed: its key can't be reached through the page.
 
 ## 10. Starting, and replacing the server
 
@@ -517,7 +606,7 @@ sudo openssl x509 -enddate -noout -in /var/lib/openpiste-authenticator/tls/ca.cr
 | **All** paired devices can't connect | The list of withdrawn certificates has expired, the clock of the server is wrong, or the certificate of the broker or the CA has expired (11.2). First try `sudo openpiste-authenticator crl` |
 | A device is connected, but its scores don't arrive | There is no rule that allows it (5.3): the wrong role, or its rights have been taken away |
 | Pairing says "invalid or expired code" | The code is older than 5 minutes, has already been used, or is for another kind of device |
-| A phone or browser warns about the certificate | Our CA hasn't been installed on it yet |
+| A phone or browser warns about the certificate | Our CA hasn't been installed on it yet, or this isn't our server. Don't type a password until you know which |
 
 ### 12.2 Look in the logs
 
