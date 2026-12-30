@@ -98,6 +98,8 @@
     <button id="btn" onclick="doLogin()">Sign in</button>
     <div class="error" id="err"></div>
 
+    <p class="qr-hint">No PIN? Look at the <a href="/results.html">results</a>, the
+      <a href="/kiosk-fencers.html">fencer schedule</a> or the <a href="/kiosk-officials.html">officials' schedule</a>.</p>
     <p class="qr-hint">Point your camera at the QR on your badge to pre-fill the token.</p>
   </div>
 
@@ -109,6 +111,8 @@
       document.getElementById('token').value = tokenParam;
       document.getElementById('pin').focus();
     }
+
+    if (params.has('denied')) showError('Your account may not open that page. Sign in with another account.');
 
     document.getElementById('pin').addEventListener('keydown', e => {
       if (e.key === 'Enter') doLogin();
