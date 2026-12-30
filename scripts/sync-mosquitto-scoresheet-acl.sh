@@ -44,11 +44,11 @@
 # Tier B pool, revoked a Tier B device, or added slots.
 #
 # Pairing a Tier A device needs no run of this script: the file already holds a rule for
-# every slot (authenticator/slots.js). More slots: node authenticator/cli.js add-slots
+# every slot (authenticator/slots.js). More slots: node scripts/authenticator-cli.js add-slots
 # apparatus 20, then this script.
 
 # The files themselves are made by authenticator/broker/mosquitto.js, the installation in
-# /etc/mosquitto by scripts/push-broker-files.sh. When the authenticator runs as its own
+# /etc/mosquitto by authenticator/scripts/push-broker-files.sh. When the authenticator runs as its own
 # service (docs/authenticator-step3-design.md) this only calls its control command.
 
 set -euo pipefail
@@ -63,13 +63,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 # As the owner of the database, also when this script runs as root: SQLite would
 # otherwise leave root-owned files next to it that Atlas cannot open.
-CLI=(node "$DIR/authenticator/cli.js")
+CLI=(node "$DIR/scripts/authenticator-cli.js")
 if [[ $EUID -eq 0 && "$OWNER" != root ]]; then
   chown "$OWNER" "$TMP"
   CLI=(sudo -u "$OWNER" "${CLI[@]}")
 fi
 "${CLI[@]}" broker-files "$TMP"
-"$DIR/scripts/push-broker-files.sh" "$TMP"
+bash "$DIR/authenticator/scripts/push-broker-files.sh" "$TMP"
 "${CLI[@]}" broker-files-installed "$TMP"
 
 echo ""

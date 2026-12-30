@@ -104,8 +104,9 @@ is further up. Only root can read this log. To see both again:
 sudo grep -A5 'ADMIN CREDENTIALS\|Pairing page' /var/log/atlas-firstboot.log
 ```
 
-- **Atlas:** `http://openpiste.local:3001`, or `https://openpiste.local:3443` on a device that
-  trusts the CA (`/install-cert.html` explains how). You have to change the PIN at the first login.
+- **Atlas:** `https://openpiste.local:3443`. First install the certificate on the device where you
+  log in: `http://openpiste.local:3001/install-cert.html` explains how. You have to change the PIN
+  at the first login. Looking, without a login, also works at `http://openpiste.local:3001`.
 - **Pairing page:** `https://openpiste.local:3444`. Change its password there.
 
 Then restart the Pi once (`sudo reboot`) and check that both pages come back. To take over from

@@ -1,7 +1,7 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// Command line for the installation scripts: node authenticator/cli.js <command> [folder]
+// Command line for the installation scripts: node cli.js <command> [folder]
 // Runs as whoever owns the authenticator's data, never as root.
 // Each command loads what it needs: restore may not have the database open.
 const fs = require('fs');
@@ -47,6 +47,8 @@ const commands = {
     await require('./password').set(await askNewPassword('New password (at least 10 characters): '));
     console.log('Password set. Everybody who was logged in has to log in again.');
   },
+  // For the installer: exit code 1 when there is none
+  async 'has-password'() { if (!require('./password').version()) process.exitCode = 1; },
   // Everything of the authenticator, with the CA key, encrypted. File '-': standard output
   async backup(file) {
     if (!file) throw new Error('Which file?');
@@ -66,10 +68,6 @@ const commands = {
     const { kept } = await require('./restore').restore(data, await askPassword('Password of this backup: '));
     if (kept) console.log(`What was here before is kept in ${kept}`);
     console.log('Authenticator restored.');
-    if (!Config.IS_SERVICE) {
-      console.log('Then run, in this order: scripts/generate-tls-cert.sh, scripts/provision-cms-client-cert.sh,');
-      console.log('scripts/install-broker-cert.sh, scripts/sync-mosquitto-tier-a.sh, and start Atlas.');
-    }
   },
   // The service's own certificate, before its first start
   async identity() { await require('./identity').ensure(); },
@@ -77,7 +75,7 @@ const commands = {
 
 const [, , name, ...args] = process.argv;
 if (!Object.hasOwn(commands, name)) {
-  console.error(`Usage: node authenticator/cli.js ${Object.keys(commands).join('|')} [folder | role count | count | file]`);
+  console.error(`Usage: node cli.js ${Object.keys(commands).join('|')} [folder | role count | count | file]`);
   process.exit(2);
 }
 commands[name](...args).catch((e) => { console.error(e.message); process.exit(1); });

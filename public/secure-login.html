@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atlas — Secure sign-in</title>
+  <link rel="icon" type="image/svg+xml" href="/img/atlas-favicon.svg">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-init.js"></script>
+  <style>
+    main.secure { max-width: 520px; margin: 2rem auto; padding: 1rem; }
+    main.secure p { margin: .8rem 0; }
+    main.secure ol { padding-left: 1.3rem; }
+    main.secure li { margin-bottom: .8rem; }
+    main.secure .address { overflow-wrap: anywhere; }
+    main.secure .warning { background: var(--clr-warn-bg); color: var(--clr-warn-text); border: 1px solid var(--clr-warn-border);
+                           border-radius: 8px; padding: .75rem 1rem; }
+  </style>
+</head>
+<body>
+<main class="secure">
+  <div class="card">
+    <h1 style="font-size:1.2rem">Secure sign-in</h1>
+    <p id="checking">Looking for the secure address…</p>
+
+    <div id="help" hidden>
+      <p>You sign in to Atlas at its secure address. There, nobody else on this network can read your PIN.
+         This device doesn't know that address yet, or can't find it.</p>
+      <ol>
+        <li><strong>The first time on this device:</strong> <a href="/install-cert.html">install the certificate</a>.
+            You only have to do this once.</li>
+        <li><strong>Then sign in:</strong><br><a class="address" id="by-name"></a></li>
+        <li id="by-host-item" hidden><strong>Only if your browser can't find that address:</strong><br>
+            <a class="address" id="by-host"></a><br>
+            Your browser then warns about the certificate, even when it is installed, because it is made for the
+            name and not for this address. You then can't tell our server from a false one, so only do this on a
+            network that you trust.</li>
+      </ol>
+      <p class="warning">If your browser warns about the certificate at the first address, don't type your PIN.
+         The page may come from somebody else.</p>
+    </div>
+  </div>
+</main>
+<script>
+  const NAME = 'openpiste.local';
+
+  function show(port) {
+    const target = (host) => `https://${host}:${port}/login.html${location.search}`;
+    const link = (id, host) => {
+      const a = document.getElementById(id);
+      a.href = target(host);
+      a.textContent = `https://${host}:${port}`;
+    };
+    link('by-name', NAME);
+    if (location.hostname !== NAME) {
+      link('by-host', location.hostname);
+      document.getElementById('by-host-item').hidden = false;
+    }
+    document.getElementById('checking').hidden = true;
+    document.getElementById('help').hidden = false;
+  }
+
+  (async () => {
+    const me = await fetch('/api/auth/me').then((r) => r.json()).catch(() => ({}));
+    if (me.private || !me.httpsPort) { location.replace(`/login.html${location.search}`); return; }
+
+    // This loads only when the name is found and this device knows the certificate.
+    const probe = new Image();
+    const timer = setTimeout(() => show(me.httpsPort), 4000);
+    probe.onload = () => {
+      clearTimeout(timer);
+      location.replace(`https://${NAME}:${me.httpsPort}/login.html${location.search}`);
+    };
+    probe.onerror = () => { clearTimeout(timer); show(me.httpsPort); };
+    probe.src = `https://${NAME}:${me.httpsPort}/img/atlas-favicon.svg?${Date.now()}`;
+  })();
+</script>
+</body>
+</html>

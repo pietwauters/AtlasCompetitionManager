@@ -10,6 +10,24 @@ const ROLE_LEVEL = { public: 0, referee: 1, assistant: 1, director: 2, admin: 3 
 const PIN_GATE_ALLOWED_PATHS = new Set(['/change-pin.html', '/login.html', '/favicon.ico']);
 const PIN_GATE_ALLOWED_PREFIXES = ['/api/auth/', '/css/', '/js/', '/img/'];
 
+// Nobody on the network can read along: https, or a browser on this machine itself.
+function isPrivate(req) {
+  return req.secure || /^(::1|(::ffff:)?127\..*)$/.test(req.socket.remoteAddress || '');
+}
+
+// Whether a login is accepted here. Without a certificate there is no https to go to:
+// then it is accepted, and the login page warns.
+function isSafe(req) {
+  return isPrivate(req) || !req.app.locals.httpsPort;
+}
+
+// Middleware for the pages where a PIN is typed: over plain http, to the page that leads to
+// the same one on https.
+function onlySafe(req, res, next) {
+  if (isSafe(req)) return next();
+  return res.redirect(`/secure-login.html${new URL(req.originalUrl, 'http://localhost').search}`);
+}
+
 // Returns the numeric level of the currently logged-in user (0 = not logged in).
 function level(req) {
   return ROLE_LEVEL[req.session?.user?.role] ?? 0;
@@ -66,4 +84,4 @@ function requirePinChange(req, res, next) {
   return res.redirect('/change-pin.html');
 }
 
-module.exports = { require: requireRole, level, attach, requirePinChange };
+module.exports = { require: requireRole, level, attach, requirePinChange, isPrivate, isSafe, onlySafe };

@@ -3,7 +3,7 @@
 //
 // Idempotent first-time seeding of the scoresheet MQTT credential pool — skips if
 // any credentials already exist. Shared by install.sh and update.sh so both stay
-// in sync. To add more: node authenticator/cli.js add-credentials 10, or as a service
+// in sync. To add more: node scripts/authenticator-cli.js add-credentials 10, or as a service
 // sudo openpiste-authenticator add-credentials 10.
 require('../db/migrator').migrate();
 const { embedded } = require('../lib/authenticatorLink');

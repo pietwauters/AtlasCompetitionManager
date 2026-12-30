@@ -20,12 +20,13 @@ function read(file) {
 function isUsable(certPem, names) {
   const cert = new X509Certificate(certPem);
   const ca = new X509Certificate(fs.readFileSync(CA.CA_CERT));
-  return cert.verify(ca.publicKey) && names.every((n) => cert.checkHost(n))
+  return cert.verify(ca.publicKey) && CA.hasExactIssuer(certPem) && names.every((n) => cert.checkHost(n))
     && Date.parse(cert.validTo) - Date.now() > RENEW_BEFORE_DAYS * 86400000;
 }
 
 // The stored certificate, or a new one when there is none, it nears its expiry, the CA has
-// been replaced, or it lacks one of the names. issue(publicKey) signs the new one.
+// been replaced, it names the CA in another way (certificates from before 2026-12-30), or it
+// lacks one of the names. issue(publicKey) signs the new one.
 async function ensureFiles(base, issue, names = []) {
   const keyFile  = path.join(CA.TLS_DIR, `${base}.key`);
   const certFile = path.join(CA.TLS_DIR, `${base}.crt`);

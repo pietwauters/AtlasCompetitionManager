@@ -1,15 +1,11 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// The authenticator as its own service (docs/authenticator-step3-design.md): answers
+// The authenticator as its own service: answers
 // provisioning requests over MQTT under its own identity, and the CMS over the local
 // socket. A plain foreground process: systemd, a Windows service wrapper or launchd
 // starts it, picks the user it runs as and restarts it.
 const Config = require('./config');
-if (!Config.IS_SERVICE) {
-  console.error('[authenticator] AUTHENTICATOR_DATA_DIR is not set: this is the service entry point.');
-  process.exit(1);
-}
 const fs    = require('fs');
 const CA    = require('./ca');
 const Admin = require('./admin');

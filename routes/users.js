@@ -4,7 +4,9 @@ const os      = require('os');
 const QRCode  = require('qrcode');
 const User    = require('../services/users');
 
+// For the login page. The certificate is for the name, not for an address.
 function serverBaseUrl(req) {
+  if (req.app.locals.httpsPort) return `https://openpiste.local:${req.app.locals.httpsPort}`;
   const port = process.env.PORT || 3001;
   const ifaces = os.networkInterfaces();
   for (const addrs of Object.values(ifaces)) {

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Piet Wauters
 # push-broker-files.sh <folder> — installs the acl.conf and passwd that the authenticator
-# wrote (authenticator/broker/mosquitto.js) into Mosquitto and reloads it (SIGHUP, which
+# wrote (broker/mosquitto.js) into Mosquitto and reloads it (SIGHUP, which
 # does not drop connections). Needs root; asks through sudo when run as another user.
 set -euo pipefail
 

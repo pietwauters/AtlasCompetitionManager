@@ -5,7 +5,7 @@
 # security updates. Used by install.sh and by `sudo bash update.sh`.
 #
 # After a change of version every native module (better-sqlite3) has to be installed again:
-# the callers run `npm ci` for Atlas and `authenticator-ctl.sh update` for the service.
+# the callers run `npm ci` for Atlas and `install-authenticator-service.sh --update` for the service.
 #
 # Never Debian's own nodejs/npm packages: they pull in a whole test and transpiler toolchain
 # that Atlas never uses (seen on a Pi 4), and clash with NodeSource's.

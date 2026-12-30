@@ -11,9 +11,9 @@ const router = express.Router();
 const ACL = './scripts/sync-mosquitto-scoresheet-acl.sh';
 const COMMANDS = {
   acl: ACL,
-  addSlots: `node authenticator/cli.js add-slots ROLE 20 && ${ACL}`,
-  addCredentials: `node authenticator/cli.js add-credentials 10 && ${ACL}`,
-  backup: 'node authenticator/cli.js backup authenticator.backup',
+  addSlots: `node scripts/authenticator-cli.js add-slots ROLE 20 && ${ACL}`,
+  addCredentials: `node scripts/authenticator-cli.js add-credentials 10 && ${ACL}`,
+  backup: 'node scripts/authenticator-cli.js backup authenticator.backup',
 };
 
 if (embedded) {

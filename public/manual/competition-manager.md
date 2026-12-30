@@ -673,6 +673,10 @@ All roles use **QR code + PIN** to log in:
 3. Enter your 6-digit PIN and press **Login**.
 4. Your session lasts 12 hours. After that you will need to log in again.
 
+**The first time on a device,** install the certificate. Atlas shows how when you click **Sign in**. After that, it takes you to the secure address `https://openpiste.local:3443` by itself. If your browser still warns about the certificate there, don't type your PIN: the page may come from somebody else.
+
+After ten wrong PINs, you can only try once a minute.
+
 If you do not have a QR badge, type your username directly in the login field and enter your PIN.
 
 **Forgot your PIN?** Ask an Admin to reset it. The new PIN is shown once — write it down and change it when you next log in.

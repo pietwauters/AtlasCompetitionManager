@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Piet Wauters
 # authenticator-ctl.sh — operates the authenticator service. Installed root-owned as
-# /usr/local/sbin/openpiste-authenticator by scripts/install-authenticator-service.sh.
+# /usr/local/sbin/openpiste-authenticator by install.sh.
 #
 #   sudo openpiste-authenticator acl          push ACL and passwords to the broker (after
 #                                             changing the username/password pool)
@@ -12,8 +14,8 @@
 #   sudo openpiste-authenticator crl          renew and push the CRL, and the ACL (takes
 #                                             the rights of a revoked device that is
 #                                             still connected); pistes stay connected
-#   sudo openpiste-authenticator update       install the authenticator code from Atlas's
-#                                             folder (after git pull) and restart it
+#   sudo openpiste-authenticator update       install the version that is now in the folder
+#                                             it was installed from, and restart it
 #   sudo openpiste-authenticator password     set the password of its web page,
 #                                             https://openpiste.local:3444
 #   sudo openpiste-authenticator backup [file]
@@ -21,7 +23,8 @@
 #                                             devices and the page's password
 #   sudo openpiste-authenticator restore <file>
 #                                             put it back, here or on another machine
-#   sudo openpiste-authenticator issue-cms    new broker certificate for Atlas
+#   sudo openpiste-authenticator issue-cms    new broker certificate for the competition
+#                                             software
 #   sudo openpiste-authenticator server-cert  new server certificate, same CA; restarts
 #                                             the broker
 #   sudo openpiste-authenticator status
@@ -36,13 +39,12 @@ AUTH_USER=openpiste-auth
 if [[ $EUID -ne 0 ]]; then echo "Run this with sudo." >&2; exit 1; fi
 if [[ ! -f "$ENV_FILE" ]]; then echo "Missing $ENV_FILE: is the service installed?" >&2; exit 1; fi
 # shellcheck disable=SC1090
-source "$ENV_FILE"
-ATLAS_USER="$(stat -c %U "$ATLAS_DIR/server.js")"
+source "$ENV_FILE" # SOURCE_DIR, CMS_USER, CMS_DIR, CMS_RESTART: see install.sh
 CALLER_DIR="$PWD"
 cd / # the caller's folder may be closed to the authenticator's user
 
 as_auth() {
-  sudo -u "$AUTH_USER" env AUTHENTICATOR_DATA_DIR="$DATA" node "$APP/authenticator/cli.js" "$@"
+  sudo -u "$AUTH_USER" env AUTHENTICATOR_DATA_DIR="$DATA" node "$APP/cli.js" "$@"
 }
 
 # A folder of the authenticator's user, for files that root installs afterwards.
@@ -59,23 +61,32 @@ push_acl() {
   as_auth broker-files-installed "$OUT"
 }
 
+# For the competition software: <mode> <file in $OUT>...
+give_cms() {
+  local mode="$1" f; shift
+  install -d -o "$CMS_USER" -g "$(id -gn "$CMS_USER")" "$CMS_DIR"
+  for f in "$@"; do install -o "$CMS_USER" -g "$(id -gn "$CMS_USER")" -m "$mode" "$f" "$CMS_DIR/$(basename "$f")"; done
+}
+
 # These two take a folder, or make one.
 issue_cms() {
+  if [[ -z "${CMS_DIR:-}" ]]; then echo "No folder for its certificates is known: run install.sh with --cms-user and --cms-dir." >&2; exit 1; fi
   if [[ -z "${1:-}" ]]; then make_out; fi
   as_auth issue-cms "$OUT"
-  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/software-client.key" "$ATLAS_DIR/data/tls/software-client.key"
-  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/software-client.crt" "$ATLAS_DIR/data/tls/software-client.crt"
+  give_cms 600 "$OUT/software-client.key"
+  give_cms 644 "$OUT/software-client.crt" "$DATA/tls/ca.crt"
 }
 
 server_cert() {
   if [[ -z "${1:-}" ]]; then make_out; fi
-  CA_DIR="$DATA/tls" TLS_DIR="$OUT" bash "$ATLAS_DIR/scripts/generate-tls-cert.sh" >/dev/null
+  CA_DIR="$DATA/tls" TLS_DIR="$OUT" bash "$APP/scripts/generate-tls-cert.sh" >/dev/null
   chown "$AUTH_USER:$AUTH_USER" "$DATA"/tls/ca.*
-  install -d -o "$ATLAS_USER" -g "$ATLAS_USER" "$ATLAS_DIR/data/tls"
-  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$DATA/tls/ca.crt" "$ATLAS_DIR/data/tls/ca.crt"
-  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 600 "$OUT/server.key" "$ATLAS_DIR/data/tls/server.key"
-  install -o "$ATLAS_USER" -g "$ATLAS_USER" -m 644 "$OUT/server.crt" "$ATLAS_DIR/data/tls/server.crt"
-  bash "$ATLAS_DIR/scripts/install-broker-cert.sh"
+  cp "$DATA/tls/ca.crt" "$OUT/ca.crt"
+  if [[ -n "${CMS_DIR:-}" ]]; then
+    give_cms 644 "$OUT/ca.crt" "$OUT/server.crt"
+    give_cms 600 "$OUT/server.key"
+  fi
+  TLS_DIR="$OUT" bash "$APP/scripts/install-broker-cert.sh"
 }
 
 confirm() {
@@ -100,27 +111,6 @@ claim_name() {
   fi
 }
 
-install_code() {
-  local stage
-  stage="$(mktemp -d /opt/.openpiste-authenticator.XXXXXX)"
-  mkdir -p "$stage/scripts"
-  cp -r "$ATLAS_DIR/authenticator" "$stage/authenticator"
-  rm -rf "$stage/authenticator/node_modules" "$stage/authenticator/poc"
-  install -m 755 "$ATLAS_DIR"/scripts/{push-tier-a-crl,push-broker-files,authenticator-ctl}.sh "$stage/scripts/"
-  # npm runs package install scripts: as the unprivileged user, never as root.
-  chown -R "$AUTH_USER" "$stage"
-  (cd "$stage/authenticator" && sudo -u "$AUTH_USER" env HOME="$stage" npm ci --omit=dev --no-audit --no-fund)
-  rm -rf "$stage/.npm"
-  chown -R root:root "$stage"
-  chmod -R u=rwX,go=rX "$stage"
-  sudo -u "$AUTH_USER" node -e "require('$stage/authenticator/node_modules/better-sqlite3')(':memory:')"
-  rm -rf "$APP.old"
-  if [[ -d "$APP" ]]; then mv "$APP" "$APP.old"; fi
-  mv "$stage" "$APP"
-  rm -rf "$APP.old"
-  install -o root -g root -m 755 "$APP/scripts/authenticator-ctl.sh" /usr/local/sbin/openpiste-authenticator
-}
-
 case "${1:-}" in
   acl)
     push_acl
@@ -132,14 +122,11 @@ case "${1:-}" in
     as_auth refresh-crl
     "$APP/scripts/push-tier-a-crl.sh"
     ;;
-  install-code) install_code ;;
   update)
-    install_code
-    systemctl restart "$UNIT"
-    echo "Authenticator updated and restarted."
-    # The new version may have other access rules. The installed command, not this script,
-    # which is still the old version.
-    exec /usr/local/sbin/openpiste-authenticator acl
+    if [[ ! -f "$SOURCE_DIR/scripts/install.sh" ]]; then
+      echo "$SOURCE_DIR is gone: run scripts/install.sh in the folder with the new version." >&2; exit 1
+    fi
+    exec bash "$SOURCE_DIR/scripts/install.sh"
     ;;
   add-slots)
     as_auth add-slots "${2:-}" "${3:-}"
@@ -154,7 +141,7 @@ case "${1:-}" in
     ;;
   issue-cms)
     issue_cms
-    echo "Restart Atlas to use it, then run: sudo openpiste-authenticator acl && sudo openpiste-authenticator crl"
+    echo "Restart the competition software to use it, then run: sudo openpiste-authenticator acl && sudo openpiste-authenticator crl"
     ;;
   create-ca) # only for the installer, on a new machine
     if [[ -f "$DATA/tls/ca.key" ]]; then echo "There is a CA already." >&2; exit 1; fi
@@ -163,7 +150,7 @@ case "${1:-}" in
   server-cert)
     if [[ ! -f "$DATA/tls/ca.key" ]]; then echo "No CA in $DATA/tls." >&2; exit 1; fi
     server_cert
-    echo "Restart Atlas to use the new certificate for HTTPS."
+    echo "Restart the competition software if it uses this certificate for HTTPS."
     ;;
   backup)
     cd "$CALLER_DIR"
@@ -190,8 +177,8 @@ case "${1:-}" in
     if ! as_auth restore "$OUT/backup"; then systemctl start "$UNIT"; echo "Nothing changed." >&2; exit 1; fi
     trap 'rm -rf "$OUT"; echo "NOT FINISHED, see above. Fix the cause and run the same command again." >&2' EXIT
     WORK="$OUT"
-    echo "==> New certificates for Atlas and the broker, from the restored CA"
-    issue_cms "$WORK"
+    echo "==> New certificates from the restored CA"
+    if [[ -n "${CMS_DIR:-}" ]]; then issue_cms "$WORK"; fi
     server_cert "$WORK"
     echo "==> Access rules and revocation list"
     as_auth broker-files "$WORK"
@@ -200,17 +187,19 @@ case "${1:-}" in
     as_auth refresh-crl
     "$APP/scripts/push-tier-a-crl.sh"
     systemctl start "$UNIT"
-    sudo -u "$ATLAS_USER" -H pm2 restart atlas >/dev/null || echo "Restart Atlas yourself."
+    if [[ -z "${CMS_RESTART:-}" || -z "${CMS_USER:-}" ]] || ! sudo -u "$CMS_USER" -H bash -c "$CMS_RESTART" >/dev/null; then
+      echo "Restart the competition software yourself: it has a new certificate."
+    fi
     rm -rf "$WORK"
     trap - EXIT
-    echo "Done. Atlas's own data has its own backup: sudo bash scripts/restore-atlas.sh <file>"
+    echo "Done. The data of the competition software is not part of this: restore its own backup."
     echo "Never switch on the other machine again in this network."
     ;;
   status)
     systemctl --no-pager --lines=15 status "$UNIT" || true
     ;;
   *)
-    sed -n '2,27s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '4,30s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

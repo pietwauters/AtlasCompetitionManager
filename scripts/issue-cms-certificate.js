@@ -19,12 +19,20 @@ if (fs.existsSync('/usr/local/sbin/openpiste-authenticator')) {
   process.exit(0);
 }
 
+if (fs.existsSync(path.join(tlsDir, 'only-for-https'))) {
+  console.log('The broker does not know our CA yet: Atlas connects without a certificate. Run');
+  console.log('./scripts/install-broker-cert.sh on the broker\'s machine, then');
+  console.log('./scripts/provision-cms-client-cert.sh here.');
+  process.exit(0);
+}
+
 if (!fs.existsSync(path.join(tlsDir, 'ca.key')) || !fs.existsSync(path.join(tlsDir, 'ca.crt'))) {
   console.log('No local CA yet — run ./scripts/generate-tls-cert.sh, then re-run this');
   console.log('step manually: ./scripts/provision-cms-client-cert.sh');
   process.exit(0);
 }
 
+require('../lib/authenticatorPaths');
 const { Provisioning } = require('../authenticator');
 Provisioning.issueCmsCertificate().then(({ serial }) => {
   console.log(`Issued (serial ${serial}) — Atlas will use it automatically on next start,`);

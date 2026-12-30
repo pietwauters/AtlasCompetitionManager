@@ -1,12 +1,13 @@
 'use strict';
 const express = require('express');
 const Backup  = require('../services/backup');
+const { isPrivate } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Only over HTTPS: it holds personal data. The browser has the same login there.
+// Not readable on the network: it holds personal data.
 router.get('/', (req, res) => {
-  if (!req.secure) {
+  if (!isPrivate(req)) {
     const port = req.app.locals.httpsPort;
     if (!port) return res.status(409).json({ error: 'Atlas has no HTTPS here. On its machine, run: node scripts/backup-atlas.js' });
     return res.redirect(`https://${req.hostname}:${port}/api/backup`);

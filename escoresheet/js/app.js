@@ -66,6 +66,19 @@ function brokerUrl() {
   return localStorage.getItem('escoresheet.brokerUrl') || defaultBrokerUrl();
 }
 
+// A password may only go through an encrypted connection. The broker doesn't refuse one on
+// its unencrypted listeners, so that has to be prevented here.
+function wouldExposePassword() {
+  return !!localStorage.getItem('escoresheet.mqttUsername') && !/^wss:\/\//i.test(brokerUrl());
+}
+
+function renderBrokerError() {
+  const el = document.getElementById('watch-error');
+  el.hidden = !wouldExposePassword();
+  el.textContent = el.hidden ? '' : 'This broker address is not encrypted, so others on the network could read ' +
+    'the password of this device. Use an address that starts with wss://, or leave the field empty.';
+}
+
 function initBrokerUI() {
   const input = document.getElementById('broker-input');
   input.placeholder = defaultBrokerUrl();
@@ -77,6 +90,7 @@ function initBrokerUI() {
     else localStorage.removeItem('escoresheet.brokerUrl');
     input.value = url || '';
     setText('status-broker', brokerUrl());
+    renderBrokerError();
   });
 }
 
@@ -90,6 +104,7 @@ function renderPairedState() {
   document.getElementById('paired-card').hidden = !paired;
   setText('status-pairing', paired ? `Paired (${shown})` : 'not paired');
   if (paired) setText('paired-label', shown);
+  renderBrokerError();
 }
 
 // Stores a credential directly — no network round-trip to Atlas (per
@@ -655,6 +670,7 @@ function toggleBout(id) {
 }
 
 function watchPiste(piste) {
+  if (wouldExposePassword()) { renderBrokerError(); return; }
   if (mqttClient) { mqttClient.end(true); mqttClient = null; }
 
   currentPiste = piste;

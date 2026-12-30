@@ -8,6 +8,10 @@ section links to; this doc only covers the *how*.
 All commands below assume you're in the repo root (`cd /path/to/AtlasCompetitionManager`)
 unless stated otherwise.
 
+Why there are certificates, a CA and so many users is explained, without assuming any knowledge of
+security, in [Security explained](../authenticator/docs/security-explained.md) and
+[The parts and how they fit together](../authenticator/docs/security-components.md).
+
 ## Quick reference
 
 | Task | Command | Sudo? |
@@ -23,7 +27,7 @@ unless stated otherwise.
 | Push certs to the MQTT broker | `./scripts/install-broker-cert.sh` | yes |
 | Give the CMS itself a broker certificate | `./scripts/provision-cms-client-cert.sh` | no |
 | Push Tier A certs/CRL to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-tier-a.sh` | yes |
-| Add more scoresheet pairing credentials (with the service: `sudo openpiste-authenticator add-credentials 10`, which also tells the broker) | `node authenticator/cli.js add-credentials 10` | no |
+| Add more scoresheet pairing credentials (with the service: `sudo openpiste-authenticator add-credentials 10`, which also tells the broker) | `node scripts/authenticator-cli.js add-credentials 10` | no |
 | Push credential pool to the broker (incl. after a revoke) | `./scripts/sync-mosquitto-scoresheet-acl.sh` | yes |
 | Scan for / connect to WiFi networks (also triggered from admin.html's WiFi card) | `./scripts/configure-wifi.sh scan <CC>` / `connect <CC> <ssid>` | yes |
 | Wipe the database (irreversible) | `node scripts/reset_database.js` | no |
@@ -157,9 +161,15 @@ piece was already handled some other way:
 
 ### 4.2 HTTPS / TLS certificates
 
-Needed for the e-scoresheet PWA (service workers only register in a secure context)
-and for the MQTT broker's TLS listeners (8883, 9002). Two separate scripts because the
+Needed for logging in (over the network that is only possible over HTTPS, see
+`docs/login-https-design.md`), for the e-scoresheet PWA (service workers only register in a
+secure context) and for the MQTT broker's TLS listeners (8883, 9002). Two separate scripts because the
 broker may or may not be the same machine as Atlas.
+
+`install.sh` does step 1 when there is no certificate yet, and step 2 when Mosquitto on the same
+machine has no encrypted ports yet. An older installation without a certificate keeps working, but
+its login page warns that others can read the PIN: run step 1 and restart Atlas. On the machine
+itself, `http://localhost:3001` always accepts a login.
 
 **Step 1 — generate the CA + Atlas's own HTTPS certificate** (run on the machine
 running Atlas):
@@ -284,7 +294,7 @@ password" section. Enter a name and show the QR code to the new device.
 
 ```bash
 sudo openpiste-authenticator add-credentials 10   # with the service: also tells the broker
-node authenticator/cli.js add-credentials 10      # without it
+node scripts/authenticator-cli.js add-credentials 10      # without it
 ```
 
 Without the service, **this alone does not make new credentials usable at the broker**: you
@@ -323,7 +333,7 @@ script above has to run once after installing or upgrading, to write those rules
 - Room for each kind: 60 scoring devices, 60 remotes, 60 scoresheets, 20 for video review.
   The pairing page warns when five or fewer are left. To add 20:
   `sudo openpiste-authenticator add-slots apparatus 20`, or without the separate service
-  `node authenticator/cli.js add-slots apparatus 20` followed by the script above.
+  `node scripts/authenticator-cli.js add-slots apparatus 20` followed by the script above.
 - Revoking a certificate on the pairing page reaches the broker by itself. If it can't, the page
   says why and it is tried again every hour.
 - A revoked device that is still connected stays connected until it is switched off. To take
@@ -401,7 +411,7 @@ and leave it switched off. When the first one fails:
 backups on the second one, switch that off, and restore them on the first.
 
 Without the authenticator as a service, the commands are
-`node authenticator/cli.js backup <file>` and, with Atlas stopped, `node authenticator/cli.js
+`node scripts/authenticator-cli.js backup <file>` and, with Atlas stopped, `node scripts/authenticator-cli.js
 restore <file>`, which says what to run next. Files made by the old `create-failover-bundle.sh`
 can only be restored with a version from before 2026-12-28.
 
@@ -431,7 +441,7 @@ that document. A change to the wire protocol is a pull request against
 
 | Variable | Default | Notes |
 |---|---|---|
-| `PORT` | `3001` | Plain HTTP port |
+| `PORT` | `3001` | Plain HTTP port: looking only, no login |
 | `HTTPS_PORT` | `3443` | HTTPS port — only listens if `data/tls/server.{key,crt}` exist (§4.2) |
 | `SESSION_SECRET` | random | Signs the login cookies. Made by `install.sh`; after changing it, everybody has to log in again |
 

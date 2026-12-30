@@ -1,14 +1,12 @@
 'use strict';
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Piet Wauters
-// The authenticator's certificate authority, in-process with @peculiar/x509
-// (docs/authenticator-split-plan.md, step 2; proof of concept in authenticator/poc/).
-// Replaces the `openssl` command line and OpenSSL's text-file CA database: the
+// The authenticator's certificate authority, in-process with @peculiar/x509: the
 // library writes and reads the certificate formats, Node's own crypto (OpenSSL
 // inside Node) does the signing. Serial and CRL numbers and the revocations live in
 // the authenticator_ca_counters and authenticator_revocations tables.
 //
-// The CA itself (data/tls/ca.key, ca.crt) is still made by scripts/generate-tls-cert.sh.
+// The CA itself (ca.key, ca.crt) is made by scripts/generate-tls-cert.sh.
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
@@ -42,7 +40,7 @@ const stmtListRevocations = db.prepare(
 
 // ── The library, loaded on first use ─────────────────────────────────────────
 // Loaded lazily so that an unsupported Node version only stops provisioning,
-// with a clear message, and never Atlas itself.
+// with a clear message, and never the CMS itself.
 let x509 = null;
 function lib() {
   if (x509) return x509;
@@ -65,7 +63,7 @@ async function exportPrivateKeyPem(key) {
 }
 
 // The CA, read from disk each time: scripts/generate-tls-cert.sh --rotate-ca may
-// replace it while Atlas runs. Accepts PKCS#8 and SEC1 ("EC PRIVATE KEY") keys.
+// replace it while this runs. Accepts PKCS#8 and SEC1 ("EC PRIVATE KEY") keys.
 async function loadCa() {
   const X = lib();
   const caCertPem = fs.readFileSync(CA_CERT, 'utf8');
@@ -161,7 +159,7 @@ async function issue({ cn, publicKey, days, usage, names }) {
   const cert = await X.X509CertificateGenerator.create({
     serialNumber: serial,
     subject: `O=OpenPiste, CN=${cn}`,
-    issuer: ca.cert.subject,
+    issuer: ca.cert.subjectName, // not as text: that can change the encoding, see hasExactIssuer
     notBefore: new Date(Date.now() - 5 * 60000), // a little clock skew
     notAfter: new Date(Date.now() + days * DAY),
     publicKey,
@@ -179,10 +177,19 @@ async function issue({ cn, publicKey, days, usage, names }) {
   return { certPem: cert.toString('pem'), caCertPem: ca.certPem, serial };
 }
 
-// A new P-256 key pair, for the CMS's own certificate (the key never leaves Atlas).
+// A new P-256 key pair, for the CMS's own certificate (the key never leaves this machine).
 async function generateKeyPair() {
   lib();
   return crypto.webcrypto.subtle.generateKey(KEY_ALG, true, ['sign', 'verify']);
+}
+
+// Whether the certificate names the CA with exactly the same bytes as the CA itself (RFC 5280
+// §4.1.2.4). Chrome on Linux finds a CA by those: with a UTF8String in one and a
+// PrintableString in the other, it doesn't trust the certificate.
+function hasExactIssuer(certPem) {
+  const X = lib();
+  const issuer = Buffer.from(new X.X509Certificate(certPem).issuerName.toArrayBuffer());
+  return issuer.equals(Buffer.from(new X.X509Certificate(fs.readFileSync(CA_CERT, 'utf8')).subjectName.toArrayBuffer()));
 }
 
 function certificateNotAfter(certPem) {
@@ -206,7 +213,7 @@ function writeCrl(validityDays) {
     const ca = await loadCa();
     const number = takeCrlNumber();
     const crl = await X.X509CrlGenerator.create({
-      issuer: ca.cert.subject,
+      issuer: ca.cert.subjectName, // not as text: that can change the encoding, see hasExactIssuer
       thisUpdate: new Date(Date.now() - 60000),
       nextUpdate: new Date(Date.now() + validityDays * DAY),
       signingKey: ca.key,
@@ -236,6 +243,6 @@ function crlNumberExtension(n) {
 
 module.exports = {
   TLS_DIR, CA_KEY, CA_CERT, CRL_FILE,
-  verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter,
+  verifyCsr, publicKeyDer, issueClientCertificate, issueServerCertificate, generateKeyPair, exportPrivateKeyPem, certificateNotAfter, hasExactIssuer,
   recordRevocation, writeCrl, fingerprint,
 };
