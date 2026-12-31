@@ -265,6 +265,15 @@ if ! echo "$ACCESS" | grep -q '^access: .* 0 failed$'; then
   FAIL=$((FAIL+1))
 fi
 
+# The list of cards follows what the scoring device shows (lib/pisteCards.js).
+echo
+echo "== Cards =="
+CARDS=$(node scripts/check-cards.js 2>&1)
+echo "$CARDS" | head -30 | sed 's/^/  /'
+if ! echo "$CARDS" | grep -q '^cards: .* 0 failed$'; then
+  FAIL=$((FAIL+1))
+fi
+
 # ─────────────────────────────────────────────────────────────────────────
 # Venues often have no internet: a page must never load a script, style, font or image
 # from another host. Ordinary links (<a href>) are fine.
