@@ -208,10 +208,13 @@ sudo chown -R "$APP_USER":"$APP_USER" "$HOME_DIR/.pm2"
 # owned by a non-interactive user" pattern.
 sudo loginctl enable-linger "$APP_USER"
 
-sudo -u "$APP_USER" pm2 start "$APP_DIR/server.js" \
-  --name atlas \
-  --cwd "$APP_DIR" \
-  -- 2>/dev/null || true
+# No "--" at the end and no hidden errors: pm2 7.1.4 refuses the first, and the second
+# left a new Pi without Atlas while the installation said it had succeeded (2026-12-31).
+if sudo -u "$APP_USER" pm2 describe atlas >/dev/null 2>&1; then
+  sudo -u "$APP_USER" pm2 restart atlas
+else
+  sudo -u "$APP_USER" pm2 start "$APP_DIR/server.js" --name atlas --cwd "$APP_DIR"
+fi
 
 sudo -u "$APP_USER" pm2 save
 sudo pm2 startup systemd -u "$APP_USER" --hp "$HOME_DIR"
