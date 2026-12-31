@@ -685,6 +685,8 @@ export counts this list. Rules:
   (`OPP2.fencedOn`, refused with 409): a change in Atlas would leave the device and e-scoresheet behind.
 - The e-scoresheet drops a reason when the device withdraws its card, and moves reasons along when the
   fencers change sides (`docs/level2.md` §18).
+- After opening, unlocking or reconnecting, the e-scoresheet asks for the reason of every card shown
+  without one (`askMissedReasons`), except those the referee skipped.
 Open: cards of team relays, exclusion after a black card (ranking and tableau).
 
 ### Team competitions

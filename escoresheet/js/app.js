@@ -196,9 +196,12 @@ let annotations = [];      // flat list for the current slot
 let sheetRecord = null;    // last scoresheet/record received, possibly before its slot is known
 let lastScoreForCards = null;
 let swappedScore = null;   // the last score with its sides exchanged, after the fencers changed sides
+let deviceOnline = true;
 let deviceAway = false;    // the device was offline since the last score: missing cards may be lost, not withdrawn
 let lastFencers = null;    // last apparatus/fencers payload, for the active bout row
 let lastClock = null;      // last apparatus/clock payload, re-applied after bout-list re-renders
+let questions = [];         // cards whose reason is asked after the open dialog
+let resync = null;          // after (re)connecting: which retained messages have arrived
 let dialog = null;         // { side, card, step, fencerName, officialId, custom }
 let hasConnectedOnce = false; // false until the first successful connect for the current piste
 
@@ -329,6 +332,10 @@ function previousScore(next) {
   const swapped = swappedScore;
   swappedScore = null;
   if (!swapped || cardDifference(lastScoreForCards, next) < cardDifference(swapped, next)) return lastScoreForCards;
+  questions = questions.map((q) => ({ ...q, side: otherSide(q.side) }));
+  const skipped = skippedCards();
+  saveSkipped({ 'left.yellow': skipped['right.yellow'], 'left.red': skipped['right.red'], 'left.black': skipped['right.black'],
+    'right.yellow': skipped['left.yellow'], 'right.red': skipped['left.red'], 'right.black': skipped['left.black'] });
   if (dialog) { dialog.side = otherSide(dialog.side); dialog.fencerName = fencerNameForDialog(dialog.side); renderDialog(); }
   return swapped;
 }
@@ -344,8 +351,7 @@ function removeWithdrawnReasons(prev, next) {
       if (left >= cardCount(prev, side, card)) continue;
       const surplus = annotations
         .filter((a) => a.event === 'CARD_REASON' && a.bout_id === activeBoutId && a.side === side && a.card === card)
-        .sort((a, b) => b.ts - a.ts);
-      surplus.splice(surplus.length - left, left);
+        .sort((a, b) => a.ts - b.ts).slice(left);   // the newest
       if (!surplus.length) continue;
       annotations = annotations.filter((a) => !surplus.includes(a));
       removed = true;
@@ -364,13 +370,61 @@ function detectCards(prev, next) {
   }
 }
 
-function checkDialogCancelled(score) {
-  if (!dialog) return;
-  const s = score?.[dialog.side] || {};
-  const gone = (dialog.card === 'yellow' && !s.yellow_card)
-    || (dialog.card === 'red' && !(s.red_cards > 0))
-    || (dialog.card === 'black' && !s.black_card);
-  if (gone) closeDialog();
+// Cards for which the referee chose "skip", kept so that reopening the app doesn't ask again.
+const skippedKey = () => `${slotId}/${activeBoutId}`;
+function skippedCards() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('escoresheet.skipped'));
+    return stored?.bout === skippedKey() ? stored.cards : {};
+  } catch { return {}; }
+}
+function saveSkipped(cards) { localStorage.setItem('escoresheet.skipped', JSON.stringify({ bout: skippedKey(), cards })); }
+
+function skipReason() {
+  const cards = skippedCards();
+  const key = `${dialog.side}.${dialog.card}`;
+  saveSkipped({ ...cards, [key]: (cards[key] || 0) + 1 });
+  closeDialog();
+}
+
+// How many cards of this kind the device shows without a reason, skipped or not yet asked.
+function cardsToAsk(score, side, card) {
+  const same = (x) => x && x.side === side && x.card === card;
+  const reasons = annotations.filter((a) => a.event === 'CARD_REASON' && a.bout_id === activeBoutId && same(a)).length;
+  const asked = questions.filter(same).length + (same(dialog) ? 1 : 0);
+  return cardCount(score, side, card) - reasons - (skippedCards()[`${side}.${card}`] || 0) - asked;
+}
+
+// A withdrawn card needs no reason any more.
+function dropQuestions(prev, next) {
+  const skipped = skippedCards();
+  for (const side of ['left', 'right']) {
+    for (const card of CARDS) {
+      const count = cardCount(next, side, card);
+      const key = `${side}.${card}`;
+      if (skipped[key] > count) saveSkipped(Object.assign(skipped, { [key]: count }));
+      if (prev && count && count >= cardCount(prev, side, card)) continue;
+      for (let n = -cardsToAsk(next, side, card); n > 0; n--) {
+        const i = questions.findLastIndex((q) => q.side === side && q.card === card);
+        if (i >= 0) questions.splice(i, 1);
+        else if (dialog?.side === side && dialog.card === card) closeDialog();
+      }
+    }
+  }
+}
+
+// Cards given while the app was closed or without a connection, for instance because the
+// tablet was locked. Only once all retained messages are there: before that, a reason that
+// was recorded long ago would seem to be missing.
+function askMissedReasons() {
+  if (!resync?.record || !resync.score || !resync.sheet) return;
+  resync = null;
+  dropQuestions(null, lastScoreForCards);
+  for (const side of ['left', 'right']) {
+    for (const card of CARDS) {
+      for (let n = cardsToAsk(lastScoreForCards, side, card); n > 0; n--) triggerDialog(side, card);
+    }
+  }
 }
 
 function cardOfficials() {
@@ -399,6 +453,7 @@ function reasonsFor(card, step) {
 }
 
 function triggerDialog(side, card) {
+  if (dialog) { questions.push({ side, card }); return; }
   const officialList = cardOfficials();
   dialog = {
     side, card, step: 1, custom: '',
@@ -412,7 +467,11 @@ function triggerDialog(side, card) {
 function closeDialog() {
   dialog = null;
   document.getElementById('reason-overlay').hidden = true;
+  const next = questions.shift();
+  if (next) triggerDialog(next.side, next.card);
 }
+
+function dropAllQuestions() { questions = []; closeDialog(); }
 
 function renderDialog() {
   if (!dialog) return;
@@ -553,7 +612,7 @@ function handleSoftwareRecord(payload) {
     }));
     // The first record after opening the app is no new slot: what the broker already
     // sent about the current bout stays.
-    if (!firstRecord) { lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
+    if (!firstRecord) { dropAllQuestions(); lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
     restoreAnnotations();
   } else {
     activeBoutId = payload.active_bout || null;
@@ -569,7 +628,7 @@ function handleSoftwareRecord(payload) {
       if (b.id === activeBoutId && !b.expanded) b.expanded = true;
       if (b.id !== activeBoutId && b.expanded && activeBoutId !== prevActive) b.expanded = false;
     }
-    if (activeBoutId !== prevActive) { lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
+    if (activeBoutId !== prevActive) { dropAllQuestions(); lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
   }
 
   renderSlotInfo();
@@ -589,9 +648,9 @@ function renderSlotInfo() {
 function restoreAnnotations() {
   annotations = sheetRecord?.slot_id === slotId ? sheetRecord.annotations || [] : [];
   const slot = slotId;
-  const client = mqttClient;
+  const piste = currentPiste;
   setTimeout(() => {
-    if (client === mqttClient && slot === slotId && sheetRecord?.slot_id !== slot) publishAnnotationRecord();
+    if (piste === currentPiste && slot === slotId && sheetRecord?.slot_id !== slot) publishAnnotationRecord();
   }, 2000);
 }
 
@@ -755,6 +814,7 @@ function watchPiste(piste) {
   hasConnectedOnce = false;
 
   slotId = null; activeBoutId = null; officials = {}; annotations = []; sheetRecord = null;
+  dropAllQuestions();
   lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null;
   participants = []; bouts = []; phaseType = null; slotLabel = ''; matchInfo = null;
   renderSlotInfo();
@@ -781,14 +841,14 @@ function watchPiste(piste) {
       // disconnected, diffing it against what we last saw before the drop could
       // misattribute or undercount what actually happened (e.g. two red cards
       // collapsed into one). Resync silently instead of risking a false or
-      // incomplete card-reason trigger — same reasoning as skipping detection
-      // on the very first message ever (lastScoreForCards starts null).
+      // incomplete card-reason trigger; askMissedReasons then looks at what is shown.
       lastScoreForCards = null;
       swappedScore = null;
       lastFencers = null;
       lastClock = null;
     }
     hasConnectedOnce = true;
+    resync = { record: false, score: false, sheet: false };
     renderBrokerStatus('connected');
     // The records first: they say which bout the rest belongs to.
     mqttClient.subscribe(`${topicPrefix}/software/record`);
@@ -804,7 +864,11 @@ function watchPiste(piste) {
     let payload;
     try { payload = JSON.parse(message.toString()); } catch { return; }
     const type = topic.slice(topicPrefix.length + 1);
-    if (type === 'apparatus/connection') { if (!payload.online) deviceAway = true; renderConnection(!!payload.online); }
+    if (type === 'apparatus/connection') {
+      deviceOnline = !!payload.online;
+      if (!deviceOnline) deviceAway = true;
+      renderConnection(!!payload.online);
+    }
     else if (type === 'apparatus/fencers') renderFencers(payload);
     else if (type === 'apparatus/score') {
       const previous = lastScoreForCards && previousScore(payload);
@@ -813,14 +877,22 @@ function watchPiste(piste) {
         detectCards(previous, payload);
         if (!deviceAway) removeWithdrawnReasons(previous, payload);
       }
-      deviceAway = false;
+      if (deviceOnline) deviceAway = false;
       renderScore(payload);
-      checkDialogCancelled(payload);
+      if (previous) dropQuestions(previous, payload);
+      if (resync) resync.score = true;
     }
     else if (type === 'apparatus/clock') renderClock(payload);
     else if (type === 'software/match') renderMatch(payload);
-    else if (type === 'software/record') handleSoftwareRecord(payload);
-    else if (type === 'scoresheet/record') handleScoresheetRecord(payload);
+    else if (type === 'software/record') {
+      handleSoftwareRecord(payload);
+      if (resync) resync.record = true;
+    }
+    else if (type === 'scoresheet/record') {
+      handleScoresheetRecord(payload);
+      if (resync && payload.slot_id === slotId) resync.sheet = true;
+    }
+    askMissedReasons();
   });
 
   mqttClient.on('reconnect', () => renderBrokerStatus('reconnecting'));
@@ -829,6 +901,18 @@ function watchPiste(piste) {
   // 'error' precedes 'close' in practice — avoid a duplicate/flickery state change.
   mqttClient.on('error', (err) => console.error('[escoresheet] MQTT error:', err.message));
 }
+
+// A locked tablet loses its connection, sometimes without the browser noticing for a minute.
+let hiddenSince = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenSince = Date.now(); return; }
+  const away = hiddenSince !== null && Date.now() - hiddenSince > 5000;
+  hiddenSince = null;
+  if (!away || !mqttClient) return;
+  // Not a new client: a reason that wasn't sent yet has to be sent after reconnecting.
+  if (mqttClient.connected) mqttClient.stream.destroy();
+  else mqttClient.reconnect();
+});
 
 function stopWatching() {
   if (mqttClient) { mqttClient.end(true); mqttClient = null; }
@@ -839,7 +923,7 @@ function stopWatching() {
 
 function initReasonDialogUI() {
   document.getElementById('dialog-back').addEventListener('click', () => { dialog.step = 1; renderDialog(); });
-  document.getElementById('reason-skip').addEventListener('click', closeDialog);
+  document.getElementById('reason-skip').addEventListener('click', skipReason);
   document.getElementById('reason-custom').addEventListener('input', (e) => { if (dialog) dialog.custom = e.target.value; });
   document.getElementById('reason-custom').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && dialog?.custom.trim()) submitReason(dialog.custom.trim());
