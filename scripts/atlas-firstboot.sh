@@ -72,6 +72,19 @@ bash scripts/provision-broker.sh --yes
 echo "==> Installing the authenticator: CA, certificates, broker access"
 bash scripts/install-authenticator-service.sh
 
+echo "==> Checking that Atlas answers"
+PORT="$(sed -n 's/^PORT=//p' .env 2>/dev/null | tr -d ' ' || true)"
+ANSWERS=0
+for _ in $(seq 1 30); do
+  if curl -s -m 5 -o /dev/null "http://localhost:${PORT:-3001}/"; then ANSWERS=1; break; fi
+  sleep 2
+done
+if [[ $ANSWERS == 0 ]]; then
+  echo "!! Atlas doesn't answer on port ${PORT:-3001}. See: sudo -u $TARGET_USER pm2 logs atlas" >&2
+  echo "!! NOT finished: this runs again at the next boot." >&2
+  exit 1
+fi
+
 PAGE_PASSWORD="$(node -e '
   const { randomInt } = require("crypto");
   const letters = "abcdefghjkmnpqrstuvwxyz23456789"; // none that look alike
