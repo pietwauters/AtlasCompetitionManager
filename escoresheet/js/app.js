@@ -193,7 +193,10 @@ let slotId = null;
 let activeBoutId = null;
 let officials = {};        // { referee, referee2, assessor1, assessor2 }
 let annotations = [];      // flat list for the current slot
+let sheetRecord = null;    // last scoresheet/record received, possibly before its slot is known
 let lastScoreForCards = null;
+let swappedScore = null;   // the last score with its sides exchanged, after the fencers changed sides
+let deviceAway = false;    // the device was offline since the last score: missing cards may be lost, not withdrawn
 let lastFencers = null;    // last apparatus/fencers payload, for the active bout row
 let lastClock = null;      // last apparatus/clock payload, re-applied after bout-list re-renders
 let dialog = null;         // { side, card, step, fencerName, officialId, custom }
@@ -236,7 +239,14 @@ function renderScore(payload) {
   setText('priority-indicator', priority);
 }
 
+const sameSwapped = (a, b) => a?.left?.id && a?.right?.id && a.left.id === b?.right?.id && a.right.id === b?.left?.id;
+const otherSide = (side) => ({ left: 'right', right: 'left' }[side] || side);
+
 function renderFencers(payload) {
+  const ids = (p) => ({ left: p?.left?.fencer, right: p?.right?.fencer });
+  if (lastScoreForCards && sameSwapped(ids(lastFencers), ids(payload))) {
+    swappedScore = { ...lastScoreForCards, left: lastScoreForCards.right, right: lastScoreForCards.left };
+  }
   lastFencers = payload;
   const empty = !payload.left?.fencer?.id && !payload.right?.fencer?.id;
   if (!empty) {
@@ -304,6 +314,45 @@ function boutFencerName(f) {
 }
 
 // ── Card detection and reason recording ────────────────────────────────────
+
+const CARDS = ['yellow', 'red', 'black'];
+const cardCount = (score, side, card) => {
+  const s = score?.[side] || {};
+  return card === 'red' ? s.red_cards || 0 : s[`${card}_card`] ? 1 : 0;
+};
+const cardDifference = (a, b) => ['left', 'right'].reduce((n, side) =>
+  n + CARDS.reduce((m, card) => m + Math.abs(cardCount(a, side, card) - cardCount(b, side, card)), 0), 0);
+
+// The device publishes the fencers before the score. After a change of sides on the device the
+// cards move along; after one by the CMS they may stay where they were.
+function previousScore(next) {
+  const swapped = swappedScore;
+  swappedScore = null;
+  if (!swapped || cardDifference(lastScoreForCards, next) < cardDifference(swapped, next)) return lastScoreForCards;
+  if (dialog) { dialog.side = otherSide(dialog.side); dialog.fencerName = fencerNameForDialog(dialog.side); renderDialog(); }
+  return swapped;
+}
+
+// The referee withdrew a card on the device: its reason goes too.
+function removeWithdrawnReasons(prev, next) {
+  const bout = bouts.find((b) => b.id === activeBoutId);
+  if (!bout || bout.result) return;   // cleared after the bout, not withdrawn
+  let removed = false;
+  for (const side of ['left', 'right']) {
+    for (const card of CARDS) {
+      const left = cardCount(next, side, card);
+      if (left >= cardCount(prev, side, card)) continue;
+      const surplus = annotations
+        .filter((a) => a.event === 'CARD_REASON' && a.bout_id === activeBoutId && a.side === side && a.card === card)
+        .sort((a, b) => b.ts - a.ts);
+      surplus.splice(surplus.length - left, left);
+      if (!surplus.length) continue;
+      annotations = annotations.filter((a) => !surplus.includes(a));
+      removed = true;
+    }
+  }
+  if (removed) { publishAnnotationRecord(); renderBoutList(); }
+}
 
 function detectCards(prev, next) {
   for (const side of ['left', 'right']) {
@@ -469,6 +518,13 @@ function publishAnnotationRecord() {
   mqttClient.publish(`openpiste/${currentPiste}/scoresheet/record`, JSON.stringify(payload), { qos: 1, retain: true });
 }
 
+// docs/level2.md §18 "Fencer swap mid-bout": a reason stays with its fencer.
+function swapReasons(boutId) {
+  if (!annotations.some((a) => a.bout_id === boutId)) return;
+  annotations = annotations.map((a) => (a.bout_id === boutId ? { ...a, side: otherSide(a.side) } : a));
+  publishAnnotationRecord();
+}
+
 // ── Slot/record tracking (docs/level2.md §17/§18) ──────────────────────────
 
 function handleSoftwareRecord(payload) {
@@ -476,6 +532,7 @@ function handleSoftwareRecord(payload) {
   if (!newSlotId) return;
   const prevActive = activeBoutId;
   const slotChanged = newSlotId !== slotId;
+  const firstRecord = slotId === null;
 
   officials = {
     referee: payload.referee || null,
@@ -494,9 +551,10 @@ function handleSoftwareRecord(payload) {
       id: b.id, order: b.order || i + 1, left: b.left || null, right: b.right || null,
       result: b.result || null, expanded: b.id === activeBoutId,
     }));
-    annotations = [];
-    lastScoreForCards = null; lastFencers = null; lastClock = null;
-    publishAnnotationRecord();
+    // The first record after opening the app is no new slot: what the broker already
+    // sent about the current bout stays.
+    if (!firstRecord) { lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
+    restoreAnnotations();
   } else {
     activeBoutId = payload.active_bout || null;
     slotLabel = payload.label || slotLabel;
@@ -504,13 +562,14 @@ function handleSoftwareRecord(payload) {
     for (const b of bouts) {
       const pb = (payload.bouts || []).find((x) => x.id === b.id);
       if (!pb) continue;
+      if (sameSwapped(b, pb)) swapReasons(b.id);
       if (pb.left) b.left = pb.left;
       if (pb.right) b.right = pb.right;
       b.result = pb.result || null;
       if (b.id === activeBoutId && !b.expanded) b.expanded = true;
       if (b.id !== activeBoutId && b.expanded && activeBoutId !== prevActive) b.expanded = false;
     }
-    if (activeBoutId !== prevActive) { lastScoreForCards = null; lastFencers = null; lastClock = null; }
+    if (activeBoutId !== prevActive) { lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null; }
   }
 
   renderSlotInfo();
@@ -525,7 +584,19 @@ function renderSlotInfo() {
   setText('slot-info', parts.join(' · '));
 }
 
+// docs/level2.md §18: take over the reasons already recorded for this slot. An empty list is
+// only published when there are none; at once, it would erase them at the broker.
+function restoreAnnotations() {
+  annotations = sheetRecord?.slot_id === slotId ? sheetRecord.annotations || [] : [];
+  const slot = slotId;
+  const client = mqttClient;
+  setTimeout(() => {
+    if (client === mqttClient && slot === slotId && sheetRecord?.slot_id !== slot) publishAnnotationRecord();
+  }, 2000);
+}
+
 function handleScoresheetRecord(payload) {
+  sheetRecord = payload;
   if (!payload.slot_id || payload.slot_id !== slotId) return;
   annotations = payload.annotations || [];
   renderBoutList();
@@ -683,8 +754,8 @@ function watchPiste(piste) {
   renderBrokerStatus('connecting');
   hasConnectedOnce = false;
 
-  slotId = null; activeBoutId = null; officials = {}; annotations = [];
-  lastScoreForCards = null; lastFencers = null; lastClock = null;
+  slotId = null; activeBoutId = null; officials = {}; annotations = []; sheetRecord = null;
+  lastScoreForCards = null; swappedScore = null; lastFencers = null; lastClock = null;
   participants = []; bouts = []; phaseType = null; slotLabel = ''; matchInfo = null;
   renderSlotInfo();
   renderMatrix();
@@ -713,29 +784,36 @@ function watchPiste(piste) {
       // incomplete card-reason trigger — same reasoning as skipping detection
       // on the very first message ever (lastScoreForCards starts null).
       lastScoreForCards = null;
+      swappedScore = null;
       lastFencers = null;
       lastClock = null;
     }
     hasConnectedOnce = true;
     renderBrokerStatus('connected');
+    // The records first: they say which bout the rest belongs to.
+    mqttClient.subscribe(`${topicPrefix}/software/record`);
+    mqttClient.subscribe(`${topicPrefix}/scoresheet/record`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/connection`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/fencers`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/score`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/clock`);
     mqttClient.subscribe(`${topicPrefix}/software/match`);
-    mqttClient.subscribe(`${topicPrefix}/software/record`);
-    mqttClient.subscribe(`${topicPrefix}/scoresheet/record`);
   });
 
   mqttClient.on('message', (topic, message) => {
     let payload;
     try { payload = JSON.parse(message.toString()); } catch { return; }
     const type = topic.slice(topicPrefix.length + 1);
-    if (type === 'apparatus/connection') renderConnection(!!payload.online);
+    if (type === 'apparatus/connection') { if (!payload.online) deviceAway = true; renderConnection(!!payload.online); }
     else if (type === 'apparatus/fencers') renderFencers(payload);
     else if (type === 'apparatus/score') {
-      if (lastScoreForCards) detectCards(lastScoreForCards, payload);
+      const previous = lastScoreForCards && previousScore(payload);
       lastScoreForCards = payload;
+      if (previous) {
+        detectCards(previous, payload);
+        if (!deviceAway) removeWithdrawnReasons(previous, payload);
+      }
+      deviceAway = false;
       renderScore(payload);
       checkDialogCancelled(payload);
     }

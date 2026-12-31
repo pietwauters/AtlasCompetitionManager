@@ -8,6 +8,7 @@ function cardEditor() {
   return {
     cardsByBout: {},
     cardBout: null, cardList: [], cardReasons: {}, cardForm: blank(), cardError: '', cardBusy: false,
+    cardPiste: null,   // where this bout is being fenced: then the referee changes the cards
 
     async loadCards(phaseId) {
       const r = await fetch('/api/bouts/cards?phase_id=' + phaseId);
@@ -27,7 +28,21 @@ function cardEditor() {
       const data = await r.json();
       if (!r.ok) { this.showNotice(data.error || 'Could not load the cards', true); return; }
       this.cardBout = bout; this.cardList = data.cards; this.cardReasons = data.reasons;
+      this.cardPiste = data.fenced_on;
       this.cardForm = blank(); this.cardError = '';
+      this.followCards(bout);
+    },
+
+    // The bout can end, start or lose its device while the window is open.
+    async followCards(bout) {
+      await new Promise((done) => setTimeout(done, 3000));
+      if (this.cardBout !== bout) return;
+      try {
+        const r = await fetch(`/api/bouts/${bout.id}/cards`);
+        const data = r.ok && await r.json();
+        if (data && this.cardBout === bout) { this.cardList = data.cards; this.cardPiste = data.fenced_on; }
+      } catch { /* the next time */ }
+      if (this.cardBout === bout) this.followCards(bout);
     },
 
     editCard(c) {
@@ -73,15 +88,17 @@ document.body.insertAdjacentHTML('beforeend', `
     <h3 style="margin-top:0">Cards</h3>
     <p x-text="cardFencer('left')+' vs '+cardFencer('right')"></p>
     <p x-show="!cardList.length" style="color:var(--clr-text-muted)">No cards in this bout.</p>
+    <p class="notice-bar" id="card-piste" x-show="cardPiste" x-text="'This bout is being fenced on piste '+cardPiste+'. The referee changes cards on the scoring device.'"></p>
     <template x-for="c in cardList" :key="c.id">
       <div class="card-line" style="display:flex;gap:.5rem;align-items:center;margin-bottom:.4rem">
         <span class="card-mark" :class="c.card" x-text="c.card[0].toUpperCase()"></span>
         <span style="flex:1"><strong x-text="cardFencer(c.side)"></strong><br>
           <span style="font-size:.85rem;color:var(--clr-text-muted)" x-text="c.reason||'No reason recorded'"></span></span>
-        <button @click="editCard(c)" :disabled="cardBusy">Change</button>
-        <button @click="withdrawCard(c)" :disabled="cardBusy">Withdraw</button>
+        <button x-show="!cardPiste" @click="editCard(c)" :disabled="cardBusy">Change</button>
+        <button x-show="!cardPiste" @click="withdrawCard(c)" :disabled="cardBusy">Withdraw</button>
       </div>
     </template>
+    <div x-show="!cardPiste">
     <h4 x-text="cardForm.id?'Change this card':'Add a card'"></h4>
     <div class="form-grid">
       <label>Fencer
@@ -106,11 +123,12 @@ document.body.insertAdjacentHTML('beforeend', `
     </div>
     <p style="font-size:.85rem;color:var(--clr-text-muted)">A card here does not change the score. For a red card,
       make sure the score includes the touch for the opponent.</p>
+    </div>
     <p class="notice-bar notice-err" x-show="cardError" x-text="cardError"></p>
     <div style="display:flex;gap:.5rem;justify-content:flex-end">
-      <button class="primary" id="card-save" @click="saveCard()"
+      <button class="primary" id="card-save" x-show="!cardPiste" @click="saveCard()"
               :disabled="cardBusy||!cardForm.side||!cardForm.card" x-text="cardForm.id?'Save':'Add card'"></button>
-      <button x-show="cardForm.id" @click="resetCardForm()">Don't change</button>
+      <button x-show="cardForm.id&&!cardPiste" @click="resetCardForm()">Don't change</button>
       <button id="card-close" @click="cardBout=null">Close</button>
     </div>
   </div>

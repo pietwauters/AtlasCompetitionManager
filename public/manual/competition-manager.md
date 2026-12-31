@@ -338,6 +338,7 @@ Bouts can be entered in any order — you do not need to follow the printed bout
 
 **Cards:** cards given on the scoring device appear by themselves. Click **Cards** to add one that is missing, or to change or withdraw one, also after the bout. Choose the fencer and the colour, and the reason if you know it. Point at a mark to see its reason.
 
+- While the bout is being fenced on a scoring device, the referee changes cards on the device. The window then only shows them. You can change them here after the bout, or when the device is offline.
 - A card does not change the score. For a red card, enter the score including the touch for the opponent.
 - A black card does not remove the fencer from the competition: Atlas does not do that yet.
 - A correction here is not shown on the scoring device or on the e-scoresheet.

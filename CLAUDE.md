@@ -679,8 +679,11 @@ export counts this list. Rules:
 - In a team match `state.boutId` is a relay's id: never use it as a bout's id
   (`individualBoutId` in `lib/opp2Client.js`). Until 2026-12-30 reasons and log entries from
   team matches could end up at an unrelated individual bout.
-Open: cards of team relays, exclusion after a black card (ranking and tableau), telling the
-e-scoresheet about a correction (needs a spec change).
+- While the bout is on a scoring device that is online, only the referee changes cards, on the device
+  (`OPP2.fencedOn`, refused with 409): a change in Atlas would leave the device and e-scoresheet behind.
+- The e-scoresheet drops a reason when the device withdraws its card, and moves reasons along when the
+  fencers change sides (`docs/level2.md` §18).
+Open: cards of team relays, exclusion after a black card (ranking and tableau).
 
 ### Team competitions
 Built to a meaningful degree: `services/teamMatches.js`/`teamPhases.js`,

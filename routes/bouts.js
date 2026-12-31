@@ -10,6 +10,10 @@ const router = express.Router();
 
 const cardAction = (fn) => (req, res) => {
   try {
+    const piste = OPP2.fencedOn(req.params.id);
+    if (piste) {
+      throw Object.assign(new Error(`This bout is being fenced on piste ${piste}. The referee changes cards on the scoring device.`), { status: 409 });
+    }
     const result = fn(req, req.session.user.username);
     emitCardsUpdated(Bout.findById(req.params.id));
     res.json(result ?? { ok: true });
@@ -19,14 +23,15 @@ const cardAction = (fn) => (req, res) => {
   }
 };
 
-// Cards, entered or corrected by hand. They never change the score.
+// Cards, entered or corrected by hand, but not while the bout is on a scoring device.
+// They never change the score.
 router.get('/cards', (req, res) => {
   const { phase_id } = req.query;
   if (!phase_id) return res.status(400).json({ error: 'phase_id query param required' });
   res.json(Card.findByPhase(phase_id));
 });
 router.get('/:id/cards', (req, res) => {
-  try { res.json(Card.forEditing(req.params.id)); }
+  try { res.json({ ...Card.forEditing(req.params.id), fenced_on: OPP2.fencedOn(req.params.id) }); }
   catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 router.post('/:id/cards',           cardAction((req, by) => Card.add(req.params.id, req.body || {}, by)));
