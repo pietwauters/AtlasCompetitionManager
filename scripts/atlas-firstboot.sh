@@ -18,6 +18,10 @@ LOG=/var/log/atlas-firstboot.log
 (umask 077; touch "$LOG") # it will hold a PIN and a password
 chmod 600 "$LOG"
 exec > >(tee -a "$LOG") 2>&1
+trap 'RC=$?; if [[ $RC != 0 ]]; then
+  echo "!! NOT finished: stopped with exit code $RC. This runs again at the next boot."
+  echo "!! Details: sudo journalctl -u atlas-firstboot"
+fi' EXIT
 
 echo "=== Atlas first-boot provisioning started: $(date) ==="
 
@@ -75,13 +79,12 @@ bash scripts/install-authenticator-service.sh
 echo "==> Checking that Atlas answers"
 PORT="$(sed -n 's/^PORT=//p' .env 2>/dev/null | tr -d ' ' || true)"
 ANSWERS=0
-for _ in $(seq 1 30); do
+for _ in $(seq 1 60); do
   if curl -s -m 5 -o /dev/null "http://localhost:${PORT:-3001}/"; then ANSWERS=1; break; fi
   sleep 2
 done
 if [[ $ANSWERS == 0 ]]; then
   echo "!! Atlas doesn't answer on port ${PORT:-3001}. See: sudo -u $TARGET_USER pm2 logs atlas" >&2
-  echo "!! NOT finished: this runs again at the next boot." >&2
   exit 1
 fi
 
