@@ -181,7 +181,7 @@ fi
 #
 #    What's deliberately still hardcoded and NOT a bug: real-world fixed
 #    conventions this app must never let a re-skin touch — e.g. FIE card
-#    colors (yellow/red/black cards in scoresheet.html) and per-item
+#    colors (yellow/red/black cards in watch-scoresheet.html) and per-item
 #    categorical color-coding (assigning a fencer/team/referee "red" vs
 #    "black" as a chip color) are domain colors, not brand identity, and a
 #    re-skin has no business changing what a black card looks like. These
@@ -256,14 +256,21 @@ done
 [ "$COLOR_HITS" -eq 0 ] && echo "  (clean)"
 
 # ─────────────────────────────────────────────────────────────────────────
-# The e-scoresheet carries its own copy of the card-reason list so it can be
-# hosted without Atlas; it must stay identical to Atlas's.
+# Everything needs a login unless it is explicitly open (docs/login-required-design.md).
 echo
-echo "== e-scoresheet reasons copy =="
-if cmp -s public/data/reasons.json escoresheet/data/reasons.json; then
-  echo "  (in sync)"
-else
-  echo "  FAIL: escoresheet/data/reasons.json differs from public/data/reasons.json — copy it over and bump CACHE_VERSION in escoresheet/service-worker.js"
+echo "== Pages and data without a login =="
+ACCESS=$(node scripts/check-access.js 2>&1)
+echo "$ACCESS" | head -30 | sed 's/^/  /'
+if ! echo "$ACCESS" | grep -q '^access: .* 0 failed$'; then
+  FAIL=$((FAIL+1))
+fi
+
+# The list of cards follows what the scoring device shows (lib/pisteCards.js).
+echo
+echo "== Cards =="
+CARDS=$(node scripts/check-cards.js 2>&1)
+echo "$CARDS" | head -30 | sed 's/^/  /'
+if ! echo "$CARDS" | grep -q '^cards: .* 0 failed$'; then
   FAIL=$((FAIL+1))
 fi
 

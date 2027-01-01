@@ -470,15 +470,14 @@ Tiers" in memory / the Tier A and e-scoresheet sections below, not in this doc.
 `docs/e-scoresheet-standalone-design.md` — non-normative design doc; read directly for
 rationale. Built and verified on real Android + iOS (Safari only) hardware: PWA app
 shell, local CA + `openpiste.local` HTTPS, MQTT-over-WebSockets live piste display, card-
-reason recording, full feature parity with `public/scoresheet.html` (bout list, pool
+reason recording, full feature parity with `public/watch-scoresheet.html` (bout list, pool
 matrix, team relay banner). Pairing was rebuilt to the converged Tier A/B design (no
 longer ticket-based — see Tier A section below). **Piste-scoping still open:** a paired
 e-scoresheet credential can write to any piste's `scoresheet/*` topics, not just the one
 it's watching.
 **Hosting independence (2026-12-20):** the broker URL is a per-device setting (default
 `wss://<page host>:9002`), the card-reason list ships inside the app
-(`escoresheet/data/reasons.json`, a copy of `public/data/reasons.json` that
-`check-architecture.sh` keeps identical), and an update banner offers a reload when a new
+(`escoresheet/data/reasons.json`, the only copy; the app only uses the English part), and an update banner offers a reload when a new
 service worker takes over. The MQTT library is bundled (`escoresheet/js/vendor/`, mqtt.js 5.15.1, from `node_modules/mqtt/dist`), so nothing loads from a CDN. An "anonymous (testing only)" pairing connects with no
 credentials.
 
@@ -664,9 +663,31 @@ Output validates against `docs/FIE_XML/competitionSchema-v20.xsd` (checked with 
   when every member shares one. Team DE = suite A (main) + suite B (bronze); each started
   relay is an `<Assaut>` whose scores are the match's running totals (5–3, 10–9 … 45–31,
   as in the spec's §7.2.13 example and Engarde's files), not that relay's own touches.
-  No team cards: `card_reasons` only links to individual `bouts`, not relays.
+  No team cards: `cards` only links to individual `bouts`, not relays.
 Not built: in-competition DNS/DNF/MED/EXC statuses (Atlas doesn't record them yet),
 `MatchesDeBarrage`, Italian relay (`TypeCompetition="I"`).
+
+### Cards — built 2026-12-30, not yet tested on the Pi
+One list per bout, table `cards` (migration 051, replaces `card_reasons`), shown and corrected on
+`pool.html` and `de.html` (`public/js/card-editor.js`, `/api/bouts/:id/cards`, director). The FIE
+export counts this list. Rules:
+- A device only says which cards it shows, not why that changed. `lib/pisteCards.js` keeps apart: a
+  card withdrawn by the referee (withdrawn here too), a new bout (old cards on the display don't
+  count), and a device that was away or a finished bout (cards stay). `on_device` marks a row the
+  device is showing, so a card withdrawn by an operator doesn't come back with the next message.
+- A card without a reason counts. The e-scoresheet's reason is added to the card that is there.
+- A card never changes the score. A withdrawn card stays in the table with `withdrawn_at`, and
+  every change is in `events` (`card.*`, with `by` for an operator).
+- In a team match `state.boutId` is a relay's id: never use it as a bout's id
+  (`individualBoutId` in `lib/opp2Client.js`). Until 2026-12-30 reasons and log entries from
+  team matches could end up at an unrelated individual bout.
+- While the bout is on a scoring device that is online, only the referee changes cards, on the device
+  (`OPP2.fencedOn`, refused with 409): a change in Atlas would leave the device and e-scoresheet behind.
+- The e-scoresheet drops a reason when the device withdraws its card, and moves reasons along when the
+  fencers change sides (`docs/level2.md` §18).
+- After opening, unlocking or reconnecting, the e-scoresheet asks for the reason of every card shown
+  without one (`askMissedReasons`), except those the referee skipped.
+Open: cards of team relays, exclusion after a black card (ranking and tableau).
 
 ### Team competitions
 Built to a meaningful degree: `services/teamMatches.js`/`teamPhases.js`,
@@ -680,7 +701,7 @@ CRUD for pistes/strips, inline rename, strip assignment to pools. UI: `public/st
 ### Frontend layout & responsive system (complete as of 2026-07-02)
 Five shared layout classes (`.layout-form/-data/-detail/-app/-wide`) in
 `public/css/style.css`, driven by available width (never orientation). Dense tables
-reflow to cards below 700px. `opp2.html` and `scoresheet.html` got master-detail/
+reflow to cards below 700px. `opp2.html` and `watch-scoresheet.html` got master-detail/
 side-by-side interaction changes; DE bracket got a narrow-screen accordion.
 
 ### OPP2 design principle — ecosystem independence
@@ -821,12 +842,19 @@ every commit.
 ### 4. Security
 - Authentication: fully wired — session-based PIN login, roles: `admin` / `director` / `assistant` / `referee`
 - **Logging in only over HTTPS** (`docs/login-https-design.md`, 2026-12-30): over plain http there is
-  no session at all, `/login.html` leads to `/secure-login.html`, and pages can only be looked at.
+  no session at all, `/login.html` leads to `/secure-login.html`, and only the open pages work.
   Exceptions: the machine itself (localhost), and an installation without a certificate, where the
   login page warns. `middleware/auth.js` (`isPrivate`, `isSafe`), `middleware/sessions.js` (two
   cookies; `__Host-atlas` on https). Wrong PINs are limited in `lib/loginLimiter.js`. A page that
   connects to the broker needs `wss://…:9002` on https: a browser blocks `ws://` there
-- GET requests are public; mutations are gated per route (`writeOnly(role)` in `server.js`)
+- **Everything needs a login unless it is explicitly open, also reading** (`docs/login-required-design.md`,
+  2026-12-30). `middleware/access.js` has the open pages and what an `assistant` may use; a new page or route
+  is a director's by itself. Mutations are limited further per route (`writeOnly(role)` in `server.js`).
+  Open pages get their data only from `/api/public/` (`services/publicView.js`, field by field, never a date
+  of birth, only GET) and never load `/js/session-end.js`; every closed page does. `scripts/check-access.js`
+  tries every address with every role, and runs in `check-architecture.sh`
+- `watch-scoresheet.html` (until 2026-12-30 `scoresheet.html`) only shows. Card reasons are recorded on the paired
+  e-scoresheet: a browser page has no certificate, so the broker drops what it sends without telling it
 - OPP2/MQTT config and user management require `admin`; phase/bout scoring requires `director`
 - Install creates an `admin` account with a one-time PIN, forced change on first login —
   enforced server-side (`middleware/auth.js`'s `requirePinChange`, added 2026-09-03),
@@ -868,7 +896,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `server.js` | Entry point, route mounting, migration runner, OPP2 auto-connect |
 | `middleware/auth.js` | Role gate (`require(role)`) + `requirePinChange` (server-side forced-PIN-change enforcement, re-checked fresh from the DB every request) |
 | `db/migrator.js` | Runs pending `.sql` files on start |
-| `db/migrations/` | Numbered schema migrations (001–048) |
+| `db/migrations/` | Numbered schema migrations (001–051) |
 | `rules/` | JSON rule documents (pool-standard, de-standard, …) — see `docs/format-authoring-guide.md` for the full field reference |
 | `formats/` | Format shape files + `catalog.json` — see `docs/format-authoring-guide.md` |
 | `docs/format-authoring-guide.md` | Complete authoring reference: rule files → format shapes → catalog entries, with a worked end-to-end example |
@@ -906,7 +934,10 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `public/js/opp2-referee-schedule.js` | opp2.html Alpine mixin: by-referee Gantt view |
 | `public/js/opp2-flight-delays.js` | opp2.html Alpine mixin: move/swap suggestions when a late pool blocks a flight |
 | `services/settings.js` | Key/value settings (broker URL, enabled flag) |
-| `services/cardReasons.js` | Card reason persistence, incl. official attribution |
+| `services/cards.js` | The list of cards per bout, see "Cards" |
+| `lib/pisteCards.js` | Follows which cards the scoring device shows |
+| `lib/cardReasons.js` | Reasons an operator can choose, from the e-scoresheet's list |
+| `scripts/check-cards.js` | Checks the list of cards; runs in `check-architecture.sh` |
 | `public/opp2.html` | Pipeline builder, live piste status, piste + referee Gantt charts |
 | `public/referee-schedule.html` | By-piste / by-referee schedule views |
 | `docs/pi-image-quickstart.md` | Pi-image first-boot automation runbook — flash → boot → fully provisioned app/broker/NTP/Tier A stack, plus known-hardware-quirk troubleshooting |

@@ -201,36 +201,7 @@ if ! command -v pm2 &>/dev/null; then
 fi
 
 # ---------------------------------------------------------------------------
-# 7. Set up systemd service via PM2
-# ---------------------------------------------------------------------------
-echo "==> Configuring PM2 startup for user $APP_USER"
-HOME_DIR="$(eval echo ~"${APP_USER}")"
-sudo mkdir -p "$HOME_DIR/.pm2"
-sudo chown -R "$APP_USER":"$APP_USER" "$HOME_DIR/.pm2"
-
-# Enable lingering for $APP_USER *before* starting PM2 — confirmed as a real
-# bug on real hardware (2026-09-03), not theoretical. `sudo -u $APP_USER pm2
-# start ...` below runs inside a transient login session (sudo/PAM); PM2
-# daemonizes into the background but stays in that same session's cgroup, and
-# without lingering, systemd-logind kills every process belonging to
-# $APP_USER — including that just-detached PM2 daemon — once the session that
-# spawned it ends. Symptom: `pm2 restart atlas` (or any later `pm2` command)
-# finds no daemon at all and has to spawn a fresh, empty one. Lingering tells
-# systemd-logind to keep the user's processes alive independent of any login
-# session, which is the standard fix for exactly this "background service
-# owned by a non-interactive user" pattern.
-sudo loginctl enable-linger "$APP_USER"
-
-sudo -u "$APP_USER" pm2 start "$APP_DIR/server.js" \
-  --name atlas \
-  --cwd "$APP_DIR" \
-  -- 2>/dev/null || true
-
-sudo -u "$APP_USER" pm2 save
-sudo pm2 startup systemd -u "$APP_USER" --hp "$HOME_DIR"
-
-# ---------------------------------------------------------------------------
-# 8. Bootstrap admin account (only on first install — skipped if users exist)
+# 7. Bootstrap admin account (only on first install — skipped if users exist)
 # ---------------------------------------------------------------------------
 echo "==> Bootstrapping admin account"
 ADMIN_RESULT=$(sudo -u "$APP_USER" node -e "
@@ -263,10 +234,44 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 9. Scoresheet MQTT credential pool (first install only — skipped if any exist)
+# 8. Scoresheet MQTT credential pool (first install only — skipped if any exist)
 # ---------------------------------------------------------------------------
 echo "==> Provisioning scoresheet MQTT credential pool"
 sudo -u "$APP_USER" node "$APP_DIR/scripts/seed-credential-pool.js" 2>&1 | sed 's/^/    /'
+
+# ---------------------------------------------------------------------------
+# 9. Start Atlas, via PM2 as a systemd service. Only now: when Atlas and step 8 create the
+#    authenticator's database at the same time, a slow USB stick keeps one of them waiting
+#    too long, and the installation stops with SQLITE_BUSY (2026-12-31).
+# ---------------------------------------------------------------------------
+echo "==> Configuring PM2 startup for user $APP_USER"
+HOME_DIR="$(eval echo ~"${APP_USER}")"
+sudo mkdir -p "$HOME_DIR/.pm2"
+sudo chown -R "$APP_USER":"$APP_USER" "$HOME_DIR/.pm2"
+
+# Enable lingering for $APP_USER *before* starting PM2 — confirmed as a real
+# bug on real hardware (2026-09-03), not theoretical. `sudo -u $APP_USER pm2
+# start ...` below runs inside a transient login session (sudo/PAM); PM2
+# daemonizes into the background but stays in that same session's cgroup, and
+# without lingering, systemd-logind kills every process belonging to
+# $APP_USER — including that just-detached PM2 daemon — once the session that
+# spawned it ends. Symptom: `pm2 restart atlas` (or any later `pm2` command)
+# finds no daemon at all and has to spawn a fresh, empty one. Lingering tells
+# systemd-logind to keep the user's processes alive independent of any login
+# session, which is the standard fix for exactly this "background service
+# owned by a non-interactive user" pattern.
+sudo loginctl enable-linger "$APP_USER"
+
+# No "--" at the end and no hidden errors: pm2 7.1.4 refuses the first, and the second
+# left a new Pi without Atlas while the installation said it had succeeded (2026-12-31).
+if sudo -u "$APP_USER" pm2 describe atlas >/dev/null 2>&1; then
+  sudo -u "$APP_USER" pm2 restart atlas
+else
+  sudo -u "$APP_USER" pm2 start "$APP_DIR/server.js" --name atlas --cwd "$APP_DIR"
+fi
+
+sudo -u "$APP_USER" pm2 save
+sudo pm2 startup systemd -u "$APP_USER" --hp "$HOME_DIR"
 
 # ---------------------------------------------------------------------------
 # 9b. The authenticator as a service (step 3d). It asks who may send scores, and takes "only

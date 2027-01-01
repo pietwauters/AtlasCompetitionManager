@@ -453,6 +453,16 @@ main.layout-app {
    No shared class for this one since the minmax() floor varies by content;
    keep it page-local but always in this shape. */
 
+/* ── Yellow, red and black cards of a fencer ─────────────────────────────── */
+.card-mark {
+  display: inline-block; width: 1.1rem; height: 1.35rem; line-height: 1.35rem; margin: 0 .1rem;
+  border-radius: 3px; border: 1px solid var(--clr-border); font-size: .7rem; font-weight: 700;
+  text-align: center; vertical-align: middle; flex-shrink: 0;
+}
+.card-mark.yellow { background: #f1c40f; color: #1a1a2e } /* theme-ok: FIE card color, fixed real-world convention */
+.card-mark.red    { background: #e74c3c; color: #fff }    /* theme-ok: FIE card color, fixed real-world convention */
+.card-mark.black  { background: #1a1a2e; color: #fff }    /* theme-ok: FIE card color, fixed real-world convention */
+
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 .card {
   background: var(--clr-surface);
@@ -704,3 +714,7 @@ details.card[open] > summary::before {
 details.card[open] > summary {
   margin-bottom: 1rem;
 }
+
+/* Only for whoever may open the page or data behind it; public/js/nav.js sets the role. */
+.director-only{display:none}
+[data-role="director"] .director-only,[data-role="admin"] .director-only{display:revert}

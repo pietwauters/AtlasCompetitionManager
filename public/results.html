@@ -37,18 +37,26 @@
 <main class="layout-data">
   <div class="card">
     <div style="display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap">
-      <h2 style="margin:0" x-text="(comp?.name||'Competition')+' — Final Results'"></h2>
-      <a :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Back to competition</a>
-      <button @click="exportFieXml()" style="margin-left:auto;font-size:.85rem"
+      <h2 style="margin:0" x-text="compId ? (comp?.name||'Competition')+' — Final Results' : 'Results'"></h2>
+      <a class="director-only" :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Back to competition</a>
+      <button class="director-only" @click="exportFieXml()" style="margin-left:auto;font-size:.85rem"
               title="Download the results as an FIE XML file (CompetitionIndividuelle, version 3.3)">⬇ FIE XML</button>
     </div>
     <div x-show="exportError" style="margin-top:.4rem;font-size:.85rem;color:var(--clr-danger)" x-text="exportError"></div>
     <div style="margin-top:.3rem;font-size:.85rem;color:var(--clr-text-muted)"
-         x-text="({foil:'Foil',epee:'Épée',sabre:'Sabre'}[comp?.weapon]||'') + ' · ' + ({M:'Men',F:'Women',X:'Mixed'}[comp?.gender]||'')">
+         x-show="compId" x-text="({foil:'Foil',epee:'Épée',sabre:'Sabre'}[comp?.weapon]||'') + ' · ' + ({M:'Men',F:'Women',X:'Mixed'}[comp?.gender]||'')">
     </div>
   </div>
 
-  <div class="card" x-show="results.length === 0" style="color:var(--clr-text-muted)">
+  <div class="card" x-show="!compId" style="display:none">
+    <p x-show="competitions.length === 0">No competitions yet.</p>
+    <template x-for="c in competitions" :key="c.id">
+      <p><a :href="(c.is_team ? '/team-results.html?id=' : '/results.html?id=') + c.id" x-text="c.name"></a></p>
+    </template>
+    <p><a href="/kiosk-fencers.html">Fencer schedule</a> · <a href="/kiosk-officials.html">Officials' schedule</a></p>
+  </div>
+
+  <div class="card" x-show="compId && results.length === 0" style="color:var(--clr-text-muted)">
     No results available yet.
   </div>
 
@@ -89,19 +97,22 @@
 function app() {
   const compId = new URLSearchParams(window.location.search).get('id');
   return {
-    compId, comp: null, results: [], exportError: '',
+    compId, comp: null, results: [], competitions: [], exportError: '',
 
     async init() {
-      if (!compId) return;
+      if (!compId) {
+        this.competitions = await fetch('/api/public/competitions').then(r => r.json()).catch(() => []);
+        return;
+      }
       [this.comp, this.results] = await Promise.all([
-        fetch('/api/competitions/' + compId).then(r => r.json()),
-        fetch('/api/competitions/' + compId + '/results').then(r => r.json()),
+        fetch('/api/public/competitions/' + compId).then(r => r.json()),
+        fetch('/api/public/competitions/' + compId + '/results').then(r => r.json()),
       ]);
       document.title = 'Atlas — ' + (this.comp?.name || '') + ' Results';
-      const es = new EventSource('/api/competitions/' + compId + '/updates');
+      const es = new EventSource('/api/public/competitions/' + compId + '/updates');
       window.addEventListener('beforeunload', () => es.close());
       es.addEventListener('results-updated', () => {
-        fetch('/api/competitions/' + compId + '/results')
+        fetch('/api/public/competitions/' + compId + '/results')
           .then(r => r.json()).then(d => { this.results = d; });
       });
     },

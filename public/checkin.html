@@ -66,6 +66,7 @@
       padding-left: .25rem;
     }
   </style>
+<script src="/js/session-end.js"></script>
 </head>
 <body x-data="app()" x-init="init()">
 <header x-data="navApp()" x-init="initNav()">
@@ -85,10 +86,20 @@
   </div>
 </header>
 <main class="layout-data">
+  <div class="card" x-show="!compId" style="display:none">
+    <h2>Check-in</h2>
+    <p x-show="competitions.length === 0">No competitions yet.</p>
+    <template x-for="c in competitions" :key="c.id">
+      <p><strong x-text="c.name"></strong>:
+        <a :href="'/checkin.html?id=' + c.id">fencers</a> · <a :href="'/referee-checkin.html?id=' + c.id">referees</a></p>
+    </template>
+  </div>
+
+  <div x-show="compId">
 
   <div style="display:flex;align-items:baseline;gap:1rem;margin-bottom:.75rem;flex-wrap:wrap">
     <h2 style="margin:0" x-text="comp?.name || 'Check-in'"></h2>
-    <a :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Competition</a>
+    <a class="director-only" :href="'/competition-detail.html?id='+compId" style="font-size:.85rem;color:var(--clr-text-muted)">← Competition</a>
   </div>
 
   <div x-show="unknownCount > 0" style="font-size:.85rem;color:var(--clr-warn-text);background:var(--clr-warn-bg);border:1px solid var(--clr-warn-border);border-radius:6px;padding:.6rem .9rem;margin-bottom:.75rem">
@@ -160,6 +171,7 @@
     </div>
   </div>
 
+  </div>
 </main>
 <script src="/js/nav.js"></script>
 <script defer src="/js/alpinejs.min.js"></script>
@@ -168,12 +180,16 @@ function app() {
   return {
     compId: new URLSearchParams(location.search).get('id'),
     comp: null,
+    competitions: [],
     competitors: [],
     query: '',
     filter: 'all',
 
     async init() {
-      if (!this.compId) return;
+      if (!this.compId) {
+        this.competitions = await fetch('/api/competitions').then(r => r.json()).catch(() => []);
+        return;
+      }
       const [compData, compList] = await Promise.all([
         fetch(`/api/competitions/${this.compId}/competitors`).then(r => r.json()).catch(() => []),
         fetch(`/api/competitions`).then(r => r.json()).catch(() => []),
@@ -220,11 +236,11 @@ function app() {
         .sort((a, b) => a.club.localeCompare(b.club));
     },
 
-    async patch(c, fields) {
-      const r = await fetch(`/api/competitions/${this.compId}/competitors/${c.competitor_id}`, {
-        method: 'PATCH',
+    async setPresence(c, presence) {
+      const r = await fetch(`/api/competitions/${this.compId}/checkin/fencers/${c.competitor_id}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fields),
+        body: JSON.stringify({ presence }),
       });
       if (!r.ok) return;
       const updated = await r.json();
@@ -235,25 +251,25 @@ function app() {
     setPresent(c) {
       // Toggle: if already present+active, revert to unknown
       if (c.checked_in === 1 && c.competitor_status !== 'withdrawn') {
-        this.patch(c, { checked_in: 0, status: 'active' });
+        this.setPresence(c, 'unknown');
       } else {
-        this.patch(c, { checked_in: 1, status: 'active' });
+        this.setPresence(c, 'present');
       }
     },
 
     setWithdrawn(c) {
       // Toggle: if already withdrawn, revert to unknown
       if (c.competitor_status === 'withdrawn') {
-        this.patch(c, { checked_in: 0, status: 'active' });
+        this.setPresence(c, 'unknown');
       } else {
-        this.patch(c, { checked_in: 0, status: 'withdrawn' });
+        this.setPresence(c, 'withdrawn');
       }
     },
 
     async markAllPresent() {
       for (const c of this.competitors) {
         if (c.competitor_status !== 'withdrawn' && c.checked_in !== 1) {
-          await this.patch(c, { checked_in: 1, status: 'active' });
+          await this.setPresence(c, 'present');
         }
       }
     },
@@ -262,7 +278,7 @@ function app() {
       if (!confirm('Reset all check-in statuses to "not yet"?')) return;
       for (const c of this.competitors) {
         if (c.checked_in !== 0 || c.competitor_status === 'withdrawn') {
-          await this.patch(c, { checked_in: 0, status: 'active' });
+          await this.setPresence(c, 'unknown');
         }
       }
     },

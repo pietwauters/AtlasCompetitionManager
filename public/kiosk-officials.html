@@ -134,26 +134,9 @@
   }
 
   async function load() {
-    let strips = [];
-    try { strips = await fetch('/api/opp2/pipeline').then(r => r.json()); }
+    let rows = [];
+    try { rows = await fetch('/api/public/officials').then(r => r.json()); }
     catch (e) { console.error('kiosk-officials load error', e); }
-
-    const rows = [];
-    for (const strip of strips) {
-      for (const slot of (strip.slots || [])) {
-        if (slot.status === 'done') continue;
-        for (const official of (slot.officials || [])) {
-          rows.push({
-            role: official.role,
-            first_name: official.first_name,
-            last_name: official.last_name,
-            strip_number: strip.strip_number,
-            scheduled_start: slot.scheduled_start,
-            slot,
-          });
-        }
-      }
-    }
 
     rows.sort((a, b) => {
       const at = a.scheduled_start || '99:99';

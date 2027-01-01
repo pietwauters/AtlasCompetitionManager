@@ -23,6 +23,8 @@ capabilities, as stated:
   is exactly what `pool.html`/`de.html` already call for a director scoring by hand.
   Gated by `writeOnly('director')` — a real Atlas session. Zero §23.4 correct-ending
   validation — accepts whatever `left_score`/`right_score`/`winner_id` is submitted.
+- *(Since 2026-12-30 an operator can also enter cards in Atlas: `services/cards.js`. The text
+  below describes the situation before.)*
 - **Cards can only ever be created one way today.** `CardReason.record()`
   (`services/cardReasons.js`) is called from exactly one place:
   `lib/opp2Client.js`'s `detectCards()`, which diffs successive `apparatus/score`

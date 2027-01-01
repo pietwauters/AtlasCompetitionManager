@@ -2,7 +2,7 @@
 
 const User = require('../services/users');
 
-const ROLE_LEVEL = { public: 0, referee: 1, assistant: 1, director: 2, admin: 3 };
+const ROLE_LEVEL = { public: 0, referee: 1, assistant: 2, director: 3, admin: 4 };
 
 // Paths a logged-in user must still be able to reach even while force_pin_change
 // is set — the change-pin page itself, its API, and the shared static assets it
@@ -28,13 +28,20 @@ function onlySafe(req, res, next) {
   return res.redirect(`/secure-login.html${new URL(req.originalUrl, 'http://localhost').search}`);
 }
 
+// The e-scoresheet's app: over plain http, somebody on the network could change it on its way.
+function onlyHttps(req, res, next) {
+  if (isSafe(req)) return next();
+  return res.redirect(`https://openpiste.local:${req.app.locals.httpsPort}${req.originalUrl}`);
+}
+
 // Returns the numeric level of the currently logged-in user (0 = not logged in).
 function level(req) {
   return ROLE_LEVEL[req.session?.user?.role] ?? 0;
 }
 
 // Middleware: require at least the given role.
-// HTML requests redirect to /login; API requests return 401 JSON.
+// HTML requests redirect to /login; API requests return JSON: 401 when nobody is logged in,
+// 403 when this account may not. Pages go to the login only on 401 (public/js/session-end.js).
 // Named requireRole (not `require`) internally — a function declaration named
 // `require` hoists and shadows Node's own require() for this whole module,
 // which broke the top-of-file require('../services/users') above the first
@@ -45,8 +52,9 @@ function requireRole(role) {
   return (req, res, next) => {
     if (level(req) >= needed) return next();
     const isApi = req.originalUrl.startsWith('/api/') || req.headers.accept?.includes('application/json');
-    if (isApi) return res.status(401).json({ error: `Not authorised — ${role} role required`, role });
-    res.redirect(`/login.html?next=${encodeURIComponent(req.originalUrl)}`);
+    const known = !!req.session?.user;
+    if (isApi) return res.status(known ? 403 : 401).json({ error: `Not authorised — ${role} role required`, role });
+    res.redirect(`/login.html?next=${encodeURIComponent(req.originalUrl)}${known ? '&denied=1' : ''}`);
   };
 }
 
@@ -84,4 +92,4 @@ function requirePinChange(req, res, next) {
   return res.redirect('/change-pin.html');
 }
 
-module.exports = { require: requireRole, level, attach, requirePinChange, isPrivate, isSafe, onlySafe };
+module.exports = { require: requireRole, level, attach, requirePinChange, isPrivate, isSafe, onlySafe, onlyHttps };

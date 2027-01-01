@@ -106,7 +106,8 @@ sudo grep -A5 'ADMIN CREDENTIALS\|Pairing page' /var/log/atlas-firstboot.log
 
 - **Atlas:** `https://openpiste.local:3443`. First install the certificate on the device where you
   log in: `http://openpiste.local:3001/install-cert.html` explains how. You have to change the PIN
-  at the first login. Looking, without a login, also works at `http://openpiste.local:3001`.
+  at the first login. Without a login, `http://openpiste.local:3001` only leads to the
+  results and the hall screens.
 - **Pairing page:** `https://openpiste.local:3444`. Change its password there.
 - **Only paired devices can send scores.** To test without pairing:
   `sudo openpiste-authenticator access open`.

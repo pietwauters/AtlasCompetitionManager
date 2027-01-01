@@ -467,7 +467,7 @@ instead of Paho/plain `ws://`.
 
 **No new server-side code was needed.** `lib/opp2Client.js` already subscribes to
 `openpiste/+/scoresheet/event` and persists `CARD_REASON` annotations via
-`services/cardReasons.js` — this was built for the existing Atlas-hosted scoresheet
+`services/cards.js` (until 2026-12-30 `services/cardReasons.js`) — this was built for the existing Atlas-hosted scoresheet
 and works identically for any compliant publisher, including this one. This is the
 OPP2 ecosystem-independence principle actually paying off: the CMS-side handler never
 needed to know or care which scoresheet implementation published the event.

@@ -325,7 +325,8 @@ Each row shows:
 - Left fencer's name
 - Score input boxes
 - Right fencer's name
-- An undo button (↩)
+- The yellow, red and black cards of each fencer, as small marks (Y, R, B)
+- A **Cards** button and an undo button (↩)
 
 **To enter a score:** type the left fencer's score in the left box and press Tab, then type the right fencer's score in the right box. The result is saved as soon as you leave the field. The winning fencer's name turns green.
 
@@ -334,6 +335,16 @@ Each row shows:
 **Undo:** click the red **↩** button on any finished bout to clear its score and return it to pending. Only the most recent entry can be undone.
 
 Bouts can be entered in any order — you do not need to follow the printed bout sheet sequence.
+
+**Cards:** cards given on the scoring device appear by themselves. Click **Cards** to add one that is missing, or to change or withdraw one, also after the bout. Choose the fencer and the colour, and the reason if you know it. Point at a mark to see its reason.
+
+- While the bout is being fenced on a scoring device, the referee changes cards on the device. The window then only shows them. You can change them here after the bout, or when the device is offline.
+- A card does not change the score. For a red card, enter the score including the touch for the opponent.
+- A black card does not remove the fencer from the competition: Atlas does not do that yet.
+- A correction here is not shown on the scoring device or on the e-scoresheet.
+- Cards in team matches can't be entered yet.
+
+All cards in this list, also those without a reason, are counted in the FIE XML file.
 
 ---
 
@@ -445,6 +456,8 @@ Enter the left score and right score and click **Save score**. The winner advanc
 **Ties (overtime):** if both scores are equal, two buttons appear — click the fencer who won priority. The result is saved with equal scores and the selected fencer as winner.
 
 **Undo:** click **↩ Undo** on a finished bout to clear its score and the winner's advancement. This also clears any subsequent scores that depended on this bout (it removes the winner from the next round). Use this to correct a score entry mistake.
+
+**Cards:** click **Cards…** in the score panel. It works as in a pool, see 4.4.
 
 > Undo works through the tableau — if a fencer has already won their next bout, you must undo that result first before undoing the earlier one.
 
@@ -643,7 +656,7 @@ Once a weapon/gender/phase combination has at least 4 completed bouts logged, At
 
 ## 9. User Accounts and Access
 
-Atlas uses a role-based login system. Different roles are allowed to do different things. Everyone on the local network can read all public data without logging in — login is only required to make changes.
+Atlas uses a role-based login system. Different roles are allowed to do different things. Without logging in, people on the local network can only see what is meant for the public: the results, the hall screens and the scoresheet of a piste. Everything else needs a login, also just to look at it.
 
 ---
 
@@ -653,12 +666,12 @@ There are four roles, in ascending order of authority:
 
 | Role | Typical person | What they can do |
 |---|---|---|
-| **Referee** | Bout referee | Read all data. Enter and confirm bout scores. |
-| **Assistant** | Entrance desk staff | Everything a Referee can do, plus: check in competitors, correct people and club records. |
+| **Referee** | Bout referee | Nothing more than the public, for now. Card reasons are recorded on the paired e-scoresheet, which needs no login. |
+| **Assistant** | Entrance desk staff | Check in fencers and referees, correct people and club records. Nothing else. |
 | **Director** | Competition director | Everything an Assistant can do, plus: create and manage competitions, phases, pools, and bouts; manage strips; build strip pipelines. |
-| **Admin** | System administrator | Everything a Director can do, plus: configure and connect the MQTT broker; create, delete, and manage user accounts. |
+| **Admin** | System administrator | Everything a Director can do, plus: open the Admin page, configure and connect the MQTT broker; create, delete, and manage user accounts. |
 
-**Public (not logged in):** anyone on the local network can view all pools, results, tableaux, and schedules without a login. No login is required to follow the competition.
+**Public (not logged in):** the results, the hall screens with the fencers' and officials' schedules, and the scoresheet of each piste through its QR code. These pages never show dates of birth. All other pages lead to the login.
 
 The hierarchy is strict: a Director can do everything an Assistant and Referee can do; an Admin can do everything a Director can do. There is no way to grant a narrower set of permissions within a role.
 
@@ -671,7 +684,7 @@ All roles use **QR code + PIN** to log in:
 1. Open `/login.html` or scan your accreditation badge QR code.
 2. The QR code pre-fills your username in the login form — you only need to enter your PIN.
 3. Enter your 6-digit PIN and press **Login**.
-4. Your session lasts 12 hours. After that you will need to log in again.
+4. Your session lasts 12 hours. After that you will need to log in again: the page you are on takes you to the login, and back afterwards.
 
 **The first time on a device,** install the certificate. Atlas shows how when you click **Sign in**. After that, it takes you to the secure address `https://openpiste.local:3443` by itself. If your browser still warns about the certificate there, don't type your PIN: the page may come from somebody else.
 

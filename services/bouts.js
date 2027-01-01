@@ -66,7 +66,7 @@ const stmtSwapBoutHistory = db.prepare(
   'UPDATE bout_history SET left_score = right_score, right_score = left_score WHERE bout_id = ?'
 );
 const stmtSwapCardSides = db.prepare(
-  "UPDATE card_reasons SET side = CASE side WHEN 'left' THEN 'right' ELSE 'left' END WHERE bout_id = ?"
+  "UPDATE cards SET side = CASE side WHEN 'left' THEN 'right' ELSE 'left' END WHERE bout_id = ?"
 );
 
 const Bout = {
@@ -102,7 +102,7 @@ const Bout = {
   // left_score/right_score (so each fencer's own score stays attached to
   // them, not to whichever column they used to be in), every bout_history
   // snapshot (so a later undo() doesn't misattribute a pre-swap snapshot),
-  // and every card_reasons.side for this bout (cards are keyed by side, not
+  // and every cards.side for this bout (cards are keyed by side, not
   // competitor_id). Refused once the bout is finished — undo() first, same
   // as any other post-result correction.
   swapSides(boutId) {

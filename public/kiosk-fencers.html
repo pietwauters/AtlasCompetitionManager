@@ -113,7 +113,7 @@
   async function showSetup() {
     const root = document.getElementById('root');
     let comps = [];
-    try { comps = await fetch('/api/competitions').then(r => r.json()); } catch (e) { /* shown as empty list */ }
+    try { comps = await fetch('/api/public/competitions').then(r => r.json()); } catch (e) { /* shown as empty list */ }
     root.innerHTML = `<div class="kiosk-setup"><h2>Select a competition</h2>${
       comps.length
         ? comps.map(c => `<a href="?competition_id=${c.id}">${escapeHtml(c.name)}</a>`).join('')
@@ -142,7 +142,7 @@
   async function load() {
     let fencers = [];
     try {
-      fencers = await fetch(`/api/opp2/pipeline/competition/${compId}/fencers`).then(r => r.json());
+      fencers = await fetch(`/api/public/competitions/${compId}/schedule`).then(r => r.json());
     } catch (e) { console.error('kiosk-fencers load error', e); }
 
     const rows = fencers
@@ -164,7 +164,7 @@
   async function init() {
     if (!compId) { await showSetup(); return; }
     try {
-      const comp = await fetch(`/api/competitions/${compId}`).then(r => r.ok ? r.json() : null);
+      const comp = await fetch(`/api/public/competitions/${compId}`).then(r => r.ok ? r.json() : null);
       document.getElementById('comp-name').textContent = comp ? comp.name : 'Fencer Schedule';
     } catch (e) { /* keep default title */ }
 
