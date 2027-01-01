@@ -9,8 +9,8 @@ All commands below assume you're in the repo root (`cd /path/to/AtlasCompetition
 unless stated otherwise.
 
 Why there are certificates, a CA and so many users is explained, without assuming any knowledge of
-security, in [Security explained](../authenticator/docs/security-explained.md) and
-[The parts and how they fit together](../authenticator/docs/security-components.md).
+security, in [Security explained](https://github.com/OpenPiste/authenticator/blob/main/docs/security-explained.md) and
+[The parts and how they fit together](https://github.com/OpenPiste/authenticator/blob/main/docs/security-components.md).
 
 ## Quick reference
 
@@ -82,13 +82,21 @@ Tier A broker certificate (see §5.3), and, if Mosquitto is installed on the sam
 pushes both to the broker automatically. If your broker runs on separate hardware, it
 prints the manual commands instead — see §5.
 
-**Not done by `install.sh`:** the CA, the certificates and the pairing page. On a machine that
-also runs the broker, one more script does all of that, once:
+**With the broker on the same machine, a new installation also gets the authenticator:** the CA,
+the certificates and the pairing page (https://openpiste.local:3444). It asks who may send scores
+(choose "only paired devices", unless you are only testing) and for a password for that page.
+
+An installation from before that keeps working as it was. `install.sh` and `update.sh` then say what
+to run, once, and not during a competition:
 
 ```bash
 sudo bash scripts/install-authenticator-service.sh
 sudo openpiste-authenticator password
+sudo openpiste-authenticator access paired-only   # after pairing the devices
 ```
+
+With the broker on another machine, the authenticator belongs there:
+https://github.com/OpenPiste/authenticator.
 
 A fresh Pi image does everything by itself: `docs/pi-image-quickstart.md`.
 

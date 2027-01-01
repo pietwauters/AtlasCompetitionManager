@@ -1,8 +1,8 @@
 # The choice: only paired devices, or open
 
-*Proposal, 2026-12-28, revised 2026-12-30; built on 2026-12-30 except the message on the
-scoring device; Piet agreed with all four points of section 7. For version 1.0.0 of the
-authenticator. It closes point 13.1 of `authenticator/docs/security-explained.md`. Certificates that expire are now in
+*Proposal, 2026-12-28, revised 2026-12-30; built on 2026-12-30, the message on the
+scoring device too; Piet agreed with all four points of section 7. For version 1.0.0 of the
+authenticator. It closes point 13.1 of the authenticator's `docs/security-explained.md`. Certificates that expire are now in
 `docs/authenticator-certificate-renewal-design.md`.*
 
 ## 1. The problem

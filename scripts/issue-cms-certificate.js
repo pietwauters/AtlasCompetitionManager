@@ -33,7 +33,7 @@ if (!fs.existsSync(path.join(tlsDir, 'ca.key')) || !fs.existsSync(path.join(tlsD
 }
 
 require('../lib/authenticatorPaths');
-const { Provisioning } = require('../authenticator');
+const { Provisioning } = require('openpiste-authenticator');
 Provisioning.issueCmsCertificate().then(({ serial }) => {
   console.log(`Issued (serial ${serial}) — Atlas will use it automatically on next start,`);
   console.log('once it is pushed to the broker via scripts/sync-mosquitto-scoresheet-acl.sh.');

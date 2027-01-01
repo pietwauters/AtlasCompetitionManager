@@ -4,5 +4,5 @@
 # three files to data/tls there and run it there.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TLS_DIR="$DIR/data/tls" bash "$DIR/authenticator/scripts/install-broker-cert.sh"
+TLS_DIR="$DIR/data/tls" bash "$DIR/node_modules/openpiste-authenticator/scripts/install-broker-cert.sh"
 rm -f "$DIR/data/tls/only-for-https" # made by install.sh

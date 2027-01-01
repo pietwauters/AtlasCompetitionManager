@@ -11,7 +11,7 @@
 #                                                                 send scores (otherwise it asks)
 #   sudo bash scripts/install-authenticator-service.sh --revert   back to embedded
 #
-# The installation itself is the authenticator's own (authenticator/scripts/install.sh);
+# The installation itself is the authenticator's own (https://github.com/OpenPiste/authenticator);
 # this does Atlas's part.
 #
 # Safe to run twice. Not during a competition: Atlas stops for a moment and the broker
@@ -19,7 +19,8 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INSTALLER="$DIR/authenticator/scripts/install.sh"
+INSTALLER="$DIR/node_modules/openpiste-authenticator/scripts/install.sh"
+[[ -f "$INSTALLER" ]] || { echo "The authenticator is not in node_modules. As Atlas's user, run first: npm ci --omit=dev" >&2; exit 1; }
 CTL=/usr/local/sbin/openpiste-authenticator
 APP=/opt/openpiste-authenticator
 DATA=/var/lib/openpiste-authenticator
@@ -119,7 +120,7 @@ if [[ ${#MOVE[@]} -gt 0 ]]; then
   if [[ -f "$DIR/data/tls/ca.key" ]]; then backup_data; fi
   # Brings the authenticator's own database up to date first, also on an installation
   # that never ran it.
-  as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./lib/authenticatorPaths'); require('./authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
+  as_atlas env AUTHENTICATOR=embedded node -e "require('./db/migrator').migrate(); require('./lib/authenticatorPaths'); require('openpiste-authenticator/db').pragma('wal_checkpoint(TRUNCATE)')"
 fi
 bash "$INSTALLER" "${CMS[@]}" --skip-code "${MOVE[@]}" "${ACCESS[@]}"
 

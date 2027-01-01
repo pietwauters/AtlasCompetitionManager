@@ -187,3 +187,4 @@ echo " Ran code-only update. Re-run as 'sudo bash update.sh' to also refresh"
 echo " system packages and provisioning (hostname/broker/credentials/certs)."
 fi
 echo "========================================================"
+bash "$APP_DIR/scripts/authenticator-missing.sh" --explain || true

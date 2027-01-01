@@ -10,5 +10,5 @@ if [[ -x /usr/local/sbin/openpiste-authenticator ]]; then
   echo "  sudo openpiste-authenticator server-cert" >&2
   exit 1
 fi
-TLS_DIR="$DIR/data/tls" bash "$DIR/authenticator/scripts/generate-tls-cert.sh" "$@"
+TLS_DIR="$DIR/data/tls" bash "$DIR/node_modules/openpiste-authenticator/scripts/generate-tls-cert.sh" "$@"
 echo "Restart Atlas to use it. Installing the CA on a device: http://openpiste.local:3001/install-cert.html"
