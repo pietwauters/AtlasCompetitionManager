@@ -19,7 +19,7 @@
       --text-2:      #aaaaaa;
       --text-3:      #888888;
       --text-4:      #555555;
-      --text-num:    var(--clr-nav-link);
+      --text-num:    var(--slot-lbl);
       --text-order:  var(--text-3);
       --sep-color:   #555555;
 
@@ -34,13 +34,13 @@
 
       --live-bg: #2a1a00;  --live: #f39c12;
 
-      --mtx-head-bg:   #0d0d1f;  --mtx-head: var(--clr-nav-link);
-      --mtx-num-color: var(--clr-nav-link);
+      --mtx-head-bg:   #0d0d1f;  --mtx-head: var(--slot-lbl);
+      --mtx-num-color: var(--slot-lbl);
       --mtx-name-color:#eeeeee;
       --mtx-diag-bg:   #0a1020;
       --mtx-won:       #4cde80;
       --mtx-lost:      var(--text-3);
-      --mtx-stat:      var(--clr-nav-link);
+      --mtx-stat:      var(--slot-lbl);
       --mtx-rank:      #ffffff;
       --ind-pos:       #4cde80;
       --ind-neg:       #e74c3c;
@@ -69,7 +69,7 @@
       --sep-color:   #aabbcc;
 
       --ok-bg:    #eaf5ee;  --ok:    #1a7a3a;
-      --err-bg:   #fdecea;  --err:   var(--clr-danger);
+      --err-bg:   #fdecea;  --err:   #e74c3c;
       --slot-lbl: #4a6a80;
 
       --active-bg:       #ddeeff;  --active-border:   #2a7abf;
@@ -88,7 +88,7 @@
       --mtx-stat:      #2a4a68;
       --mtx-rank:      #1a2a3a;
       --ind-pos:       #1a7a3a;
-      --ind-neg:       var(--clr-danger);
+      --ind-neg:       var(--err);
 
       --chip-black-border: #999;
       --warn:              #856404;
@@ -103,7 +103,7 @@
     /* ── Status bar ── */
     .status-bar{display:flex;align-items:center;gap:.6rem;padding:.55rem 1rem;font-size:.85rem;font-weight:600}
     .status-bar.ok{background:var(--ok-bg);color:var(--ok)}
-    .status-bar.warn{background:var(--clr-warn-bg);color:var(--clr-warn-text)}
+    .status-bar.warn{background:var(--live-bg);color:var(--live)}
     .status-bar.err{background:var(--err-bg);color:var(--err)}
     .status-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
     .ok .status-dot{background:var(--ok)}
@@ -237,10 +237,10 @@
     <span style="font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--active-border)">
       Team relay <span x-text="(matchInfo?.relay||'') + ' / ' + (matchInfo?.relay_total||9)"></span>
     </span>
-    <span style="font-size:.85rem;color:var(--clr-nav-link)" x-text="matchInfo?.left_team||''"></span>
-    <span style="font-weight:700;color:var(--clr-text-muted);font-size:1.05rem;font-variant-numeric:tabular-nums"
+    <span style="font-size:.85rem;color:var(--text-num)" x-text="matchInfo?.left_team||''"></span>
+    <span style="font-weight:700;color:var(--text-2);font-size:1.05rem;font-variant-numeric:tabular-nums"
           x-text="(matchInfo?.left_cumul??'—') + ' – ' + (matchInfo?.right_cumul??'—')"></span>
-    <span style="font-size:.85rem;color:var(--clr-nav-link)" x-text="matchInfo?.right_team||''"></span>
+    <span style="font-size:.85rem;color:var(--text-num)" x-text="matchInfo?.right_team||''"></span>
     <span style="font-size:.78rem;color:var(--text-order);margin-left:auto"
           x-text="'target ' + (matchInfo?.target||'')"></span>
   </div>
@@ -391,7 +391,8 @@ function app() {
 
     async init() {
       // Restore theme
-      this.darkTheme = localStorage.getItem('scoresheet-theme') !== 'light';
+      const theme = localStorage.getItem('atlas-theme'); // the same as on the other pages
+      this.darkTheme = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 
       if (!this.pisteId) return;
       const { host } = await fetch('/api/public/broker').then(r => r.json()).catch(() => ({}));
@@ -403,7 +404,7 @@ function app() {
 
     toggleTheme() {
       this.darkTheme = !this.darkTheme;
-      localStorage.setItem('scoresheet-theme', this.darkTheme ? 'dark' : 'light');
+      localStorage.setItem('atlas-theme', this.darkTheme ? 'dark' : 'light');
     },
 
     connectMqtt() {
