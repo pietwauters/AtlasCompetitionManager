@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark"><!-- always dark: the colours below are made for that -->
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,7 +13,7 @@
     .pool-header h2{margin:0;font-size:1.2rem}
     .meta{font-size:.82rem;color:var(--clr-text-muted)}
     .section-label{padding:.6rem 1.5rem .3rem;font-size:.72rem;font-weight:700;text-transform:uppercase;
-                   letter-spacing:.07em;color:#556}
+                   letter-spacing:.07em;color:var(--clr-text-muted)}
 
     /* ── Matrix ──────────────────────────────────────────────────────────── */
     .matrix-wrap{overflow-x:auto;padding:0 1.5rem 1rem}
@@ -43,7 +43,7 @@
     .bout-row{background:var(--clr-surface);color:var(--clr-text);border-radius:6px;margin-bottom:.6rem;display:flex;
               align-items:center;gap:.5rem;padding:.5rem .75rem;box-shadow:0 1px 4px rgba(0,0,0,.3)}
     .bout-row.finished{background:var(--clr-th-bg)}
-    .bout-row.active{background:#fffbf0;border-left:3px solid #e67e22}
+    .bout-row.active{background:var(--clr-warn-bg);border-left:3px solid #e67e22}
     .bout-num{font-size:.75rem;color:var(--clr-text-muted);width:1.8rem;text-align:center;flex-shrink:0}
     .fencer-name{flex:1;font-size:.92rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fencer-name.winner{color:var(--clr-success)}
@@ -54,8 +54,8 @@
     .btn-undo{background:#e74c3c;color:#fff;border:none;border-radius:4px;padding:.3rem .6rem;
               cursor:pointer;font-size:.78rem;flex-shrink:0}
     .btn-undo:hover{background:var(--clr-danger)}
-    .tie-picker{font-size:.78rem;background:#fef3cd;border-radius:4px;padding:.2rem .4rem}
-    .tie-picker select{border:none;background:transparent;font-size:.78rem;cursor:pointer}
+    .tie-picker{font-size:.78rem;background:var(--clr-warn-bg);color:var(--clr-warn-text);border-radius:4px;padding:.2rem .4rem}
+    .tie-picker select{border:none;background:transparent;color:inherit;font-size:.78rem;cursor:pointer}
     .progress{padding:.5rem 1.5rem;font-size:.85rem;color:var(--clr-nav-link)}
   </style>
 <script src="/js/session-end.js"></script>

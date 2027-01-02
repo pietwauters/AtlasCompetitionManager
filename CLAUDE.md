@@ -910,7 +910,7 @@ short-lived client certificates scoped by a `%u` ACL pattern).
 | `server.js` | Entry point, route mounting, migration runner, OPP2 auto-connect |
 | `middleware/auth.js` | Role gate (`require(role)`) + `requirePinChange` (server-side forced-PIN-change enforcement, re-checked fresh from the DB every request) |
 | `db/migrator.js` | Runs pending `.sql` files on start |
-| `db/migrations/` | Numbered schema migrations (001–051) |
+| `db/migrations/` | Numbered schema migrations (001–052) |
 | `rules/` | JSON rule documents (pool-standard, de-standard, …) — see `docs/format-authoring-guide.md` for the full field reference |
 | `formats/` | Format shape files + `catalog.json` — see `docs/format-authoring-guide.md` |
 | `docs/format-authoring-guide.md` | Complete authoring reference: rule files → format shapes → catalog entries, with a worked end-to-end example |

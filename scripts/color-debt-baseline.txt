@@ -49,8 +49,6 @@ public/de.html:#c9a000
 public/de.html:#d8b4fe
 public/de.html:#eaf6ee
 public/de.html:#f5f0ff
-public/fencer-roster.html:#1a1a2e
-public/fencers.html:#fff
 public/index.html:#155a9a
 public/index.html:#e67e22
 public/index.html:#fff
@@ -82,12 +80,9 @@ public/pool.html:#16213e
 public/pool.html:#1a1a2e
 public/pool.html:#2a3a5e
 public/pool.html:#4cde80
-public/pool.html:#556
 public/pool.html:#e67e22
 public/pool.html:#e74c3c
-public/pool.html:#fef3cd
 public/pool.html:#fff
-public/pool.html:#fffbf0
 public/referee-checkin.html:#fff
 public/referee-schedule.html:#edfaf1
 public/referee-schedule.html:#fff
