@@ -283,6 +283,8 @@ footer p, footer a { color: var(--clr-text-muted); font-size: 0.8rem; }
    hidden attribute. Scoping display to :not([hidden]) keeps the toggle real. */
 .overlay:not([hidden]) { display: flex; }
 
+.scan-video { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; margin: 0.75rem 0; background: #000; }
+
 .dialog {
   background: var(--clr-surface);
   border-radius: 14px;
