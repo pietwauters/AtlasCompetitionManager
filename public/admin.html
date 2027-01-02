@@ -166,6 +166,9 @@
     <div id="open-system" class="notice-bar notice-err" style="margin-bottom:.75rem" x-show="status.isOpenSystem">
       Open system, for testing only: anybody on the network can send scores. The <a href="/authenticator/">pairing page</a> says how to change that.
     </div>
+    <div id="expiry-warning" class="notice-bar" :class="expiryWarning().isUrgent && 'notice-err'" style="margin-bottom:.75rem" x-show="expiryWarning().text">
+      <span x-text="expiryWarning().text"></span> The <a href="/authenticator/">pairing page</a> says what to do.
+    </div>
     <a href="/authenticator/"><button class="primary">Pair a device</button></a>
   </details>
 
@@ -450,6 +453,23 @@ function app() {
       return this.status.authenticator?.other
         ? '⚠ There is another authenticator on this broker. The pairing page says what to do.'
         : '⚠ The authenticator does not answer. Paired devices keep working, but new ones can\'t be paired.';
+    },
+
+    // What expires within 60 days, or has expired, in one line.
+    expiryWarning() {
+      const e = this.status.expiry;
+      if (!e) return { text: '', isUrgent: false };
+      const date = (t) => new Date(t).toLocaleDateString(undefined, { dateStyle: 'medium' });
+      const isPast = (t) => Date.parse(t) <= Date.now();
+      const { count, expired, first } = e.devices;
+      const still = count - expired;
+      const text = [];
+      if (expired) text.push(expired === 1 ? '1 device has an expired certificate and is refused.' : `${expired} devices have an expired certificate and are refused.`);
+      if (still) text.push(`${still === 1 ? '1 device has' : `${still} devices have`} to be paired again before ${date(first)}.`);
+      for (const [at, name] of [[e.software, 'Atlas'], [e.broker, 'the broker'], [e.ca, 'the CA']]) {
+        if (at) text.push(`The certificate of ${name} ${isPast(at) ? 'expired' : 'expires'} on ${date(at)}.`);
+      }
+      return { text: text.join(' '), isUrgent: expired > 0 || !!(e.software || e.broker || e.ca) };
     },
 
     async scanWifi() {

@@ -37,13 +37,14 @@ router.put('/settings', adminOnly, (req, res) => {
 
 router.get('/status', async (req, res) => {
   // The piste status must not depend on the authenticator being up.
-  const [crl, presence, access] = await Promise.all([
+  const [crl, presence, access, expiry] = await Promise.all([
     Authenticator.crlStatus().catch(() => null),
     Authenticator.presence().catch(() => null),
     BrokerAccess.get().catch(() => null),
+    Authenticator.expiry().catch(() => null),
   ]);
   const status = OPP2.status();
-  res.json({ ...status, isOpenSystem: status.connected && access === 'open', crl, authenticator: { online: !!presence, other: !!presence?.other } });
+  res.json({ ...status, isOpenSystem: status.connected && access === 'open', crl, expiry, authenticator: { online: !!presence, other: !!presence?.other } });
 });
 
 router.get('/piste-events', (req, res) => {

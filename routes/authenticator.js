@@ -15,6 +15,8 @@ const COMMANDS = {
   addSlots: `node scripts/authenticator-cli.js add-slots ROLE 20 && ${ACL}`,
   addCredentials: `node scripts/authenticator-cli.js add-credentials 10 && ${ACL}`,
   backup: 'node scripts/authenticator-cli.js backup authenticator.backup',
+  issueCms: './scripts/provision-cms-client-cert.sh',
+  serverCert: 'bash scripts/generate-tls-cert.sh && bash scripts/install-broker-cert.sh',
 };
 
 if (embedded) {
