@@ -26,6 +26,13 @@
     <button id="update-reload-button" type="button">Reload</button>
   </div>
 
+  <div id="ca-banner" class="update-banner" hidden>
+    <span>The certificate of the server has been renewed. Install the new one on this device soon: after the old one
+      expires, this app can't connect.</span>
+    <a class="ca-link" target="_blank" rel="noopener">Show me how</a>
+    <button id="ca-done-button" type="button">I have installed it</button>
+  </div>
+
   <main>
     <section class="card" id="pair-card">
       <h2>Pair with a CMS</h2>
@@ -98,6 +105,7 @@
         <dt>Paired CMS</dt><dd id="status-pairing">not paired</dd>
         <dt>Broker</dt><dd id="status-broker">&ndash;</dd>
       </dl>
+      <p><a class="ca-link" target="_blank" rel="noopener">Install the certificate of the server</a></p>
     </section>
   </main>
 

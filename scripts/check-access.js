@@ -12,10 +12,10 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 
 // On purpose not taken from middleware/access.js: a mistake there has to show up here.
-const OPEN_FILES = ['login.html', 'secure-login.html', 'install-cert.html', 'install-escoresheet.html',
+const OPEN_FILES = ['login.html', 'secure-login.html', 'install-escoresheet.html',
   'kiosk-fencers.html', 'kiosk-officials.html', 'results.html', 'team-results.html', 'watch-scoresheet.html'];
 const OPEN = [/^GET \/api\/public\//, /^GET \/api\/pair\//, /^(GET|POST|PATCH) \/api\/auth\//,
-  /^GET \/(ca\.crt|health|favicon\.ico|scoresheet\.html|pairing\.html)$/];
+  /^GET \/(ca\.crt|health|favicon\.ico|scoresheet\.html|pairing\.html|install-cert\.html|certificate)$/];
 const ASSISTANT_FILES = ['people.html', 'clubs.html', 'checkin.html', 'referee-checkin.html', 'change-pin.html'];
 const ASSISTANT = [/^\w+ \/api\/(people|clubs|nocs)(\/|$)/, /^GET \/api\/competitions(\/active|\/1\/(competitors|referees))?$/,
   /^(PUT|POST) \/api\/competitions\/1\/checkin\//];

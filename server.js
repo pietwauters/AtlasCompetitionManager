@@ -57,10 +57,12 @@ app.use('/escoresheet', auth.onlyHttps, express.static(path.join(__dirname, 'esc
 // Public, unauthenticated, deliberately reachable over plain HTTP: a new
 // device has no reason yet to trust the HTTPS certificate this very CA
 // signs, so the download itself can't depend on that trust existing.
+// How to install it is on the authenticator's own page.
 app.get('/ca.crt', (req, res) => {
   res.set('Content-Type', 'application/x-x509-ca-cert');
   res.sendFile(path.join(__dirname, 'data', 'tls', 'ca.crt'));
 });
+app.use(require('./routes/certificate'));
 
 // Auth routes (public — no role required)
 app.use('/api/auth', require('./routes/auth'));

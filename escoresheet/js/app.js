@@ -91,7 +91,48 @@ function initBrokerUI() {
     input.value = url || '';
     setText('status-broker', brokerUrl());
     renderBrokerError();
+    renderCaLinks();
   });
+}
+
+// ── The certificate of the server ──────────────────────────────────────────
+// The authenticator announces the number of its CA certificate. When that changes, this device
+// has to install the new one: a page can't see which ones are installed, only that it changed.
+const AUTHENTICATOR_TOPIC = 'openpiste/_system/authenticator/connection';
+
+// The authenticator has a page about it on the broker's machine. Without one, the server this
+// app was opened from may have it.
+function renderCaLinks() {
+  let url = '/install-cert.html';
+  if (localStorage.getItem('escoresheet.caFingerprint')) {
+    try { url = `https://${new URL(brokerUrl()).hostname}:3444/certificate/`; } catch { /* not an address: keep the other one */ }
+  }
+  for (const a of document.querySelectorAll('.ca-link')) a.href = url;
+  document.getElementById('ca-banner').hidden = !localStorage.getItem('escoresheet.newCaFingerprint');
+}
+
+function handleAuthenticator(payload) {
+  const seen = payload.ca_fingerprint;
+  if (payload.online !== true || typeof seen !== 'string' || !seen) return;
+  const known = localStorage.getItem('escoresheet.caFingerprint');
+  const host = brokerUrl();
+  // Another broker is another system, not a renewal.
+  if (!known || localStorage.getItem('escoresheet.caBroker') !== host) {
+    localStorage.setItem('escoresheet.caFingerprint', seen);
+    localStorage.setItem('escoresheet.caBroker', host);
+    localStorage.removeItem('escoresheet.newCaFingerprint');
+  } else if (seen === known) localStorage.removeItem('escoresheet.newCaFingerprint');
+  else localStorage.setItem('escoresheet.newCaFingerprint', seen);
+  renderCaLinks();
+}
+
+function initCaUI() {
+  document.getElementById('ca-done-button').addEventListener('click', () => {
+    localStorage.setItem('escoresheet.caFingerprint', localStorage.getItem('escoresheet.newCaFingerprint'));
+    localStorage.removeItem('escoresheet.newCaFingerprint');
+    renderCaLinks();
+  });
+  renderCaLinks();
 }
 
 function renderPairedState() {
@@ -858,11 +899,13 @@ function watchPiste(piste) {
     mqttClient.subscribe(`${topicPrefix}/apparatus/score`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/clock`);
     mqttClient.subscribe(`${topicPrefix}/software/match`);
+    mqttClient.subscribe(AUTHENTICATOR_TOPIC);
   });
 
   mqttClient.on('message', (topic, message) => {
     let payload;
     try { payload = JSON.parse(message.toString()); } catch { return; }
+    if (topic === AUTHENTICATOR_TOPIC) { handleAuthenticator(payload); return; }
     const type = topic.slice(topicPrefix.length + 1);
     if (type === 'apparatus/connection') {
       deviceOnline = !!payload.online;
@@ -987,6 +1030,7 @@ updateInstalledStatus();
 updateOnlineStatus();
 registerServiceWorker();
 initPairingUI();
+initCaUI();
 initBrokerUI();
 initLiveUI();
 initReasonDialogUI();

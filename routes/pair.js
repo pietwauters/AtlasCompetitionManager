@@ -15,13 +15,9 @@ function sendQr(res, url) {
   });
 }
 
-// QR for the CA certificate download — encodes the plain-HTTP URL
-// deliberately (see server.js's /ca.crt route), since a brand-new device
-// has no reason yet to trust the HTTPS certificate this very CA signs.
-router.get('/ca-qr', (req, res) => {
-  const httpPort = process.env.PORT || 3001;
-  sendQr(res, `http://openpiste.local:${httpPort}/ca.crt`);
-});
+// The page that tells how to install the CA certificate (routes/certificate.js). Over http: a new
+// device doesn't trust our https yet.
+router.get('/certificate-qr', (req, res) => sendQr(res, `http://openpiste.local:${process.env.PORT || 3001}/install-cert.html`));
 
 // Opens the e-scoresheet app, without a credential. HTTPS: it can't be installed otherwise.
 const escoresheetUrl = `https://openpiste.local:${process.env.HTTPS_PORT || 3443}/escoresheet/`;

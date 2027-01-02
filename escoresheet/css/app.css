@@ -510,6 +510,8 @@ button.ghost#theme-toggle { width: auto; padding: 0.4rem 0.6rem; font-size: 1rem
   font-size: 0.9rem;
 }
 .update-banner[hidden] { display: none; }
+.update-banner a { color: #fff; white-space: nowrap; }
+#ca-banner { flex-wrap: wrap; }
 .update-banner button {
   width: auto;
   margin: 0;

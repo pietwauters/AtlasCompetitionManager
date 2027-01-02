@@ -558,6 +558,9 @@ Rules: a renewal never revokes the old certificate; Atlas reads its files again 
 (`lib/opp2Transport.js`) and for https every hour (`server.js`). Mosquitto's port 9002 only takes a
 new certificate at a restart. `renew-ca` gives the CA a new certificate with the same key and exactly
 the same name: nothing has to be paired again, but its fingerprint changes.
+The page with the CA certificate is the authenticator's (`install.js` in the package, http port 3080 and
+`https://…:3444/certificate/`); `routes/certificate.js` sends `/install-cert.html` there, or serves it when
+embedded. The e-scoresheet links to it, and says when the CA's fingerprint has changed.
 
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
 Two, both in Node only (a venue may have no internet to install a program):
