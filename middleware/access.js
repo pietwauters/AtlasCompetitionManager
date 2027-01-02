@@ -6,7 +6,7 @@ const auth = require('./auth');
 
 // Without a login, also over http. Served by name, never by looking up what the visitor typed.
 const OPEN_PAGES = [
-  'login.html', 'secure-login.html', 'install-cert.html', 'install-escoresheet.html',
+  'login.html', 'secure-login.html', 'install-escoresheet.html',
   'kiosk-fencers.html', 'kiosk-officials.html', 'results.html', 'team-results.html',
   'watch-scoresheet.html',
 ];

@@ -74,6 +74,7 @@ backup_data() {
 revert() {
   echo "==> Back to the authenticator embedded in Atlas"
   stop_atlas
+  systemctl disable --now openpiste-authenticator-renew.timer >/dev/null 2>&1 || true
   systemctl disable --now openpiste-authenticator >/dev/null 2>&1 || true
   backup_data
   if [[ -f "$DATA/tls/ca.key" ]]; then
@@ -89,7 +90,7 @@ revert() {
     mv "$DATA" "$DATA.reverted-$STAMP"
     echo "The service's own copy is kept in $DATA.reverted-$STAMP"
   fi
-  rm -f "$UNIT_FILE" "$SUDOERS" "$ENV_FILE" "$CTL"
+  rm -f "$UNIT_FILE" "${UNIT_FILE%.service}"-renew.{service,timer} "$SUDOERS" "$ENV_FILE" "$CTL"
   rm -rf "$APP"
   systemctl daemon-reload
   { grep -rl "^$MARK" /etc/sudoers.d 2>/dev/null || true; } | xargs -r sed -i "s|^$MARK||"

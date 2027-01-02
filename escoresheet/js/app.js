@@ -91,7 +91,51 @@ function initBrokerUI() {
     input.value = url || '';
     setText('status-broker', brokerUrl());
     renderBrokerError();
+    renderCaLinks();
   });
+}
+
+// ── The certificate of the server ──────────────────────────────────────────
+// The authenticator announces the number of its CA certificate. When that changes, this device
+// has to install the new one: a page can't see which ones are installed, only that it changed.
+const AUTHENTICATOR_TOPIC = 'openpiste/_system/authenticator/connection';
+
+// The authenticator has a page about it on the broker's machine. Without one, the server this
+// app was opened from may have it.
+function renderCaLinks() {
+  let url = '/install-cert.html';
+  if (localStorage.getItem('escoresheet.caFingerprint')) {
+    try { url = `https://${new URL(brokerUrl()).hostname}:3444/certificate/`; } catch { /* not an address: keep the other one */ }
+  }
+  for (const a of document.querySelectorAll('.ca-link')) a.href = url;
+  document.getElementById('ca-banner').hidden = !localStorage.getItem('escoresheet.newCaFingerprint');
+}
+
+function handleAuthenticator(payload) {
+  const seen = payload.ca_fingerprint;
+  if (payload.online !== true || typeof seen !== 'string' || !seen) return;
+  const known = localStorage.getItem('escoresheet.caFingerprint');
+  const host = brokerUrl();
+  // Another broker is another system, not a renewal.
+  if (!known || localStorage.getItem('escoresheet.caBroker') !== host) {
+    localStorage.setItem('escoresheet.caFingerprint', seen);
+    localStorage.setItem('escoresheet.caBroker', host);
+    localStorage.removeItem('escoresheet.newCaFingerprint');
+  } else if (seen === known) localStorage.removeItem('escoresheet.newCaFingerprint');
+  else localStorage.setItem('escoresheet.newCaFingerprint', seen);
+  renderCaLinks();
+}
+
+function initCaUI() {
+  document.getElementById('ca-done-button').addEventListener('click', () => {
+    localStorage.setItem('escoresheet.caFingerprint', localStorage.getItem('escoresheet.newCaFingerprint'));
+    localStorage.removeItem('escoresheet.newCaFingerprint');
+    renderCaLinks();
+  });
+  renderCaLinks();
+  // An iPad says it is a Mac, but no Mac has a touch screen.
+  document.getElementById('ios-trust').hidden = !(/iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 }
 
 function renderPairedState() {
@@ -118,6 +162,44 @@ function applyPairing(username, password, label) {
   if (label) localStorage.setItem('escoresheet.deviceLabel', label);
   renderPairedState();
   return true;
+}
+
+function forgetPairing() {
+  localStorage.removeItem('escoresheet.anonymous');
+  localStorage.removeItem('escoresheet.deviceLabel');
+  localStorage.removeItem('escoresheet.mqttUsername');
+  localStorage.removeItem('escoresheet.mqttPassword');
+  renderPairedState();
+}
+
+// The broker answered, but doesn't accept this name and password: trying again won't help. On an
+// iPhone this happens when its keychain filled in the login of the competition software instead.
+function renderRefused(err) {
+  const isRefused = [4, 5, 134, 135].includes(err?.code); // MQTT 3.1.1 and 5
+  document.getElementById('refused').hidden = !isRefused;
+  if (!isRefused) return;
+  connectionSeen();
+  const username = localStorage.getItem('escoresheet.mqttUsername');
+  setText('refused-text', username
+    ? `The broker refuses the name "${username}" or its password. Pair again, with the name from the QR code on the pairing page.`
+    : 'The broker refuses a connection without a name and password. Pair this device first.');
+}
+
+// A browser doesn't say why a connection failed: a certificate that isn't trusted looks the same
+// as a broker that is off. So after a few seconds without ever connecting, name what to check.
+let unreachableTimer = null;
+function expectConnection() {
+  clearTimeout(unreachableTimer);
+  document.getElementById('unreachable').hidden = true;
+  unreachableTimer = setTimeout(() => {
+    const isRefused = !document.getElementById('refused').hidden;
+    document.getElementById('unreachable').hidden = hasConnectedOnce || isRefused || !mqttClient;
+  }, 8000);
+}
+
+function connectionSeen() {
+  clearTimeout(unreachableTimer);
+  document.getElementById('unreachable').hidden = true;
 }
 
 function initPairingUI() {
@@ -165,13 +247,8 @@ function initPairingUI() {
     renderPairedState();
   });
 
-  document.getElementById('forget-button').addEventListener('click', () => {
-    localStorage.removeItem('escoresheet.anonymous');
-    localStorage.removeItem('escoresheet.deviceLabel');
-    localStorage.removeItem('escoresheet.mqttUsername');
-    localStorage.removeItem('escoresheet.mqttPassword');
-    renderPairedState();
-  });
+  document.getElementById('forget-button').addEventListener('click', forgetPairing);
+  document.getElementById('pair-again-button').addEventListener('click', () => { stopWatching(); forgetPairing(); });
 
   renderPairedState();
 }
@@ -811,7 +888,9 @@ function watchPiste(piste) {
   setText('live-piste-label', piste);
   renderConnection(false);
   renderBrokerStatus('connecting');
+  renderRefused(null);
   hasConnectedOnce = false;
+  expectConnection();
 
   slotId = null; activeBoutId = null; officials = {}; annotations = []; sheetRecord = null;
   dropAllQuestions();
@@ -850,6 +929,8 @@ function watchPiste(piste) {
     hasConnectedOnce = true;
     resync = { record: false, score: false, sheet: false };
     renderBrokerStatus('connected');
+    connectionSeen();
+    renderRefused(null);
     // The records first: they say which bout the rest belongs to.
     mqttClient.subscribe(`${topicPrefix}/software/record`);
     mqttClient.subscribe(`${topicPrefix}/scoresheet/record`);
@@ -858,11 +939,13 @@ function watchPiste(piste) {
     mqttClient.subscribe(`${topicPrefix}/apparatus/score`);
     mqttClient.subscribe(`${topicPrefix}/apparatus/clock`);
     mqttClient.subscribe(`${topicPrefix}/software/match`);
+    mqttClient.subscribe(AUTHENTICATOR_TOPIC);
   });
 
   mqttClient.on('message', (topic, message) => {
     let payload;
     try { payload = JSON.parse(message.toString()); } catch { return; }
+    if (topic === AUTHENTICATOR_TOPIC) { handleAuthenticator(payload); return; }
     const type = topic.slice(topicPrefix.length + 1);
     if (type === 'apparatus/connection') {
       deviceOnline = !!payload.online;
@@ -899,7 +982,10 @@ function watchPiste(piste) {
   mqttClient.on('close', () => renderBrokerStatus('disconnected'));
   mqttClient.on('offline', () => renderBrokerStatus('disconnected'));
   // 'error' precedes 'close' in practice — avoid a duplicate/flickery state change.
-  mqttClient.on('error', (err) => console.error('[escoresheet] MQTT error:', err.message));
+  mqttClient.on('error', (err) => {
+    console.error('[escoresheet] MQTT error:', err.message);
+    renderRefused(err);
+  });
 }
 
 // A locked tablet loses its connection, sometimes without the browser noticing for a minute.
@@ -987,6 +1073,7 @@ updateInstalledStatus();
 updateOnlineStatus();
 registerServiceWorker();
 initPairingUI();
+initCaUI();
 initBrokerUI();
 initLiveUI();
 initReasonDialogUI();

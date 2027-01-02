@@ -550,6 +550,20 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
 - Service mode runs a copy: after a new release in `package.json`, run `npm ci` and `sudo bash
   scripts/install-authenticator-service.sh --update` (`sudo update.sh` does it too).
 
+### Certificates that don't expire unnoticed (`docs/authenticator-certificate-renewal-design.md`)
+Needs authenticator 1.2.0. Devices get 3 years (then pair again), a new CA 20. As a service,
+`openpiste-authenticator renew` (systemd timer, daily and 3 minutes after every start) renews the
+certificates of Atlas and the broker 60 days ahead; embedded that stays by hand, with a warning.
+Rules: a renewal never revokes the old certificate; Atlas reads its files again at every reconnect
+(`lib/opp2Transport.js`) and for https every hour (`server.js`). Mosquitto's port 9002 only takes a
+new certificate at a restart. `renew-ca` gives the CA a new certificate with the same key and exactly
+the same name: nothing has to be paired again, but its fingerprint changes.
+The page with the CA certificate is the authenticator's (`install.js` in the package, http port 3080 and
+`https://…:3444/certificate/`); `routes/certificate.js` sends `/install-cert.html` there, or serves it when
+embedded. The e-scoresheet links to it, and says when the CA's fingerprint has changed.
+The e-scoresheet pairs with its own "Scan the QR code" (`escoresheet/js/scan.js`, jsQR): on an iPhone the camera
+app opens the code in Safari, which shares no data with the app on the home screen.
+
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
 Two, both in Node only (a venue may have no internet to install a program):
 - **Atlas:** `services/backup.js` (admin page, `scripts/backup-atlas.js`,

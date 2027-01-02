@@ -27,12 +27,22 @@
     <h2 style="margin-top:0">Install the e-scoresheet</h2>
     <p style="color:var(--clr-text-muted);font-size:.9rem">On the phone or tablet:</p>
     <ol style="font-size:.9rem;padding-left:1.25rem">
-      <li>First time on this device? <a href="/install-cert.html">Install the certificate</a> (once).</li>
-      <li>Scan this code with the camera, or <a href="/api/pair/escoresheet" target="_blank">open the app here</a>.
+      <li>First time on this device? Scan the first code, or <a href="/install-cert.html">open the page here</a>,
+        to install the certificate (once).</li>
+      <li>Scan the second code with the camera, or <a href="/api/pair/escoresheet" target="_blank">open the app here</a>.
         To keep it as an app, choose "Add to Home Screen" in the browser's menu.</li>
       <li>Connect it: <a href="/authenticator/">assign a credential</a> and scan the QR code shown there.</li>
     </ol>
-    <img id="install-qr" src="/api/pair/escoresheet-qr" width="180" height="180" alt="QR code that opens the e-scoresheet app">
+    <div style="display:flex;gap:2rem;flex-wrap:wrap">
+      <figure style="margin:0;text-align:center">
+        <img src="/api/pair/certificate-qr" width="180" height="180" alt="QR code that opens the page with the certificate">
+        <figcaption>1. Certificate</figcaption>
+      </figure>
+      <figure style="margin:0;text-align:center">
+        <img id="install-qr" src="/api/pair/escoresheet-qr" width="180" height="180" alt="QR code that opens the e-scoresheet app">
+        <figcaption>2. E-scoresheet</figcaption>
+      </figure>
+    </div>
   </section>
 
 </main>

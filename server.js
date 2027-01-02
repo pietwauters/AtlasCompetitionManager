@@ -57,10 +57,12 @@ app.use('/escoresheet', auth.onlyHttps, express.static(path.join(__dirname, 'esc
 // Public, unauthenticated, deliberately reachable over plain HTTP: a new
 // device has no reason yet to trust the HTTPS certificate this very CA
 // signs, so the download itself can't depend on that trust existing.
+// How to install it is on the authenticator's own page.
 app.get('/ca.crt', (req, res) => {
   res.set('Content-Type', 'application/x-x509-ca-cert');
   res.sendFile(path.join(__dirname, 'data', 'tls', 'ca.crt'));
 });
+app.use(require('./routes/certificate'));
 
 // Auth routes (public — no role required)
 app.use('/api/auth', require('./routes/auth'));
@@ -140,16 +142,21 @@ function listenHttp() {
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
 const TLS_DIR = path.join(__dirname, 'data', 'tls');
 let httpsServer = null;
+const readCertificate = () => ({
+  key:  fs.readFileSync(path.join(TLS_DIR, 'server.key')),
+  cert: fs.readFileSync(path.join(TLS_DIR, 'server.crt')),
+});
 try {
-  httpsServer = https.createServer({
-    key:  fs.readFileSync(path.join(TLS_DIR, 'server.key')),
-    cert: fs.readFileSync(path.join(TLS_DIR, 'server.crt')),
-  }, app);
+  httpsServer = https.createServer(readCertificate(), app);
 } catch (err) {
   console.warn(`[TLS] No usable certificate (${err.message}): no HTTPS, so others on the network can read the PINs.`);
   console.warn('[TLS] Run ./scripts/generate-tls-cert.sh and restart Atlas.');
 }
 if (httpsServer) {
+  // The authenticator renews it while Atlas runs. Open connections are not affected.
+  setInterval(() => {
+    try { httpsServer.setSecureContext(readCertificate()); } catch (err) { console.warn('[TLS] Cannot read the certificate again:', err.message); }
+  }, 60 * 60 * 1000).unref();
   httpsServer.listen(HTTPS_PORT, () => {
     app.locals.httpsPort = Number(HTTPS_PORT);
     console.log(`Atlas Competition Manager — https://openpiste.local:${HTTPS_PORT}`);

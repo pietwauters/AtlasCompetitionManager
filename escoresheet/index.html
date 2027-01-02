@@ -26,14 +26,20 @@
     <button id="update-reload-button" type="button">Reload</button>
   </div>
 
+  <div id="ca-banner" class="update-banner" hidden>
+    <span>The certificate of the server has been renewed. Install the new one on this device soon: after the old one
+      expires, this app can't connect.</span>
+    <a class="ca-link" target="_blank" rel="noopener">Show me how</a>
+    <button id="ca-done-button" type="button">I have installed it</button>
+  </div>
+
   <main>
     <section class="card" id="pair-card">
       <h2>Pair with a CMS</h2>
-      <p>Scan the QR code shown on the CMS's "Pair a scoresheet" screen with your
-         camera app — it fills this in below. Tap Pair once to finish (and let
-         Safari offer to save it to your Keychain, so it's there again after you
-         install this to your Home Screen). If scanning isn't possible, enter the
-         MQTT username and password shown there instead.</p>
+      <p>On the pairing page, the organiser assigns a credential for this device. Scan the QR code that appears there.</p>
+      <button id="scan-button" type="button" style="margin-bottom:1rem">Scan the QR code</button>
+      <p class="hint">Or type the name and password shown there. They are not your own login for the competition software,
+         such as "admin".</p>
       <form id="pair-form">
         <input id="pair-username" name="username" placeholder="MQTT username" autocomplete="username">
         <input id="pair-password" name="password" type="password" placeholder="MQTT password" autocomplete="current-password">
@@ -68,6 +74,16 @@
         <button id="theme-toggle" class="ghost">&#9789;</button>
         <button id="change-piste-button" class="ghost">Change piste</button>
       </div>
+      <div id="refused" hidden>
+        <p class="error" id="refused-text"></p>
+        <button id="pair-again-button" type="button">Pair again</button>
+      </div>
+      <div id="unreachable" hidden>
+        <p class="error">No connection with the broker yet. Is this device on the right network, and does it trust the
+          certificate of the server? <a class="ca-link" target="_blank" rel="noopener">Install the certificate</a></p>
+        <p class="error" id="ios-trust" hidden>On an iPhone or iPad, installing is not enough. Also go to Settings → General →
+          About → Certificate Trust Settings, and switch the certificate on.</p>
+      </div>
       <div id="match-info"></div>
       <div id="slot-info" class="slot-info"></div>
 
@@ -98,8 +114,17 @@
         <dt>Paired CMS</dt><dd id="status-pairing">not paired</dd>
         <dt>Broker</dt><dd id="status-broker">&ndash;</dd>
       </dl>
+      <p><a class="ca-link" target="_blank" rel="noopener">Install the certificate of the server</a></p>
     </section>
   </main>
+
+  <div class="overlay" id="scan-overlay" hidden>
+    <div class="dialog">
+      <p id="scan-hint"></p>
+      <video id="scan-video" class="scan-video" playsinline muted></video>
+      <button id="scan-cancel" type="button">Cancel</button>
+    </div>
+  </div>
 
   <!-- Card reason dialog -->
   <div class="overlay" id="reason-overlay" hidden>
@@ -132,6 +157,8 @@
   </footer>
 
   <script src="js/vendor/mqtt.min.js"></script>
+  <script src="js/vendor/jsqr.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/scan.js"></script>
 </body>
 </html>
