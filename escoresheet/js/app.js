@@ -133,6 +133,9 @@ function initCaUI() {
     renderCaLinks();
   });
   renderCaLinks();
+  // An iPad says it is a Mac, but no Mac has a touch screen.
+  document.getElementById('ios-trust').hidden = !(/iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 }
 
 function renderPairedState() {
@@ -159,6 +162,44 @@ function applyPairing(username, password, label) {
   if (label) localStorage.setItem('escoresheet.deviceLabel', label);
   renderPairedState();
   return true;
+}
+
+function forgetPairing() {
+  localStorage.removeItem('escoresheet.anonymous');
+  localStorage.removeItem('escoresheet.deviceLabel');
+  localStorage.removeItem('escoresheet.mqttUsername');
+  localStorage.removeItem('escoresheet.mqttPassword');
+  renderPairedState();
+}
+
+// The broker answered, but doesn't accept this name and password: trying again won't help. On an
+// iPhone this happens when its keychain filled in the login of the competition software instead.
+function renderRefused(err) {
+  const isRefused = [4, 5, 134, 135].includes(err?.code); // MQTT 3.1.1 and 5
+  document.getElementById('refused').hidden = !isRefused;
+  if (!isRefused) return;
+  connectionSeen();
+  const username = localStorage.getItem('escoresheet.mqttUsername');
+  setText('refused-text', username
+    ? `The broker refuses the name "${username}" or its password. Pair again, with the name from the QR code on the pairing page.`
+    : 'The broker refuses a connection without a name and password. Pair this device first.');
+}
+
+// A browser doesn't say why a connection failed: a certificate that isn't trusted looks the same
+// as a broker that is off. So after a few seconds without ever connecting, name what to check.
+let unreachableTimer = null;
+function expectConnection() {
+  clearTimeout(unreachableTimer);
+  document.getElementById('unreachable').hidden = true;
+  unreachableTimer = setTimeout(() => {
+    const isRefused = !document.getElementById('refused').hidden;
+    document.getElementById('unreachable').hidden = hasConnectedOnce || isRefused || !mqttClient;
+  }, 8000);
+}
+
+function connectionSeen() {
+  clearTimeout(unreachableTimer);
+  document.getElementById('unreachable').hidden = true;
 }
 
 function initPairingUI() {
@@ -206,13 +247,8 @@ function initPairingUI() {
     renderPairedState();
   });
 
-  document.getElementById('forget-button').addEventListener('click', () => {
-    localStorage.removeItem('escoresheet.anonymous');
-    localStorage.removeItem('escoresheet.deviceLabel');
-    localStorage.removeItem('escoresheet.mqttUsername');
-    localStorage.removeItem('escoresheet.mqttPassword');
-    renderPairedState();
-  });
+  document.getElementById('forget-button').addEventListener('click', forgetPairing);
+  document.getElementById('pair-again-button').addEventListener('click', () => { stopWatching(); forgetPairing(); });
 
   renderPairedState();
 }
@@ -852,7 +888,9 @@ function watchPiste(piste) {
   setText('live-piste-label', piste);
   renderConnection(false);
   renderBrokerStatus('connecting');
+  renderRefused(null);
   hasConnectedOnce = false;
+  expectConnection();
 
   slotId = null; activeBoutId = null; officials = {}; annotations = []; sheetRecord = null;
   dropAllQuestions();
@@ -891,6 +929,8 @@ function watchPiste(piste) {
     hasConnectedOnce = true;
     resync = { record: false, score: false, sheet: false };
     renderBrokerStatus('connected');
+    connectionSeen();
+    renderRefused(null);
     // The records first: they say which bout the rest belongs to.
     mqttClient.subscribe(`${topicPrefix}/software/record`);
     mqttClient.subscribe(`${topicPrefix}/scoresheet/record`);
@@ -942,7 +982,10 @@ function watchPiste(piste) {
   mqttClient.on('close', () => renderBrokerStatus('disconnected'));
   mqttClient.on('offline', () => renderBrokerStatus('disconnected'));
   // 'error' precedes 'close' in practice — avoid a duplicate/flickery state change.
-  mqttClient.on('error', (err) => console.error('[escoresheet] MQTT error:', err.message));
+  mqttClient.on('error', (err) => {
+    console.error('[escoresheet] MQTT error:', err.message);
+    renderRefused(err);
+  });
 }
 
 // A locked tablet loses its connection, sometimes without the browser noticing for a minute.

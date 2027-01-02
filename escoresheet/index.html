@@ -41,6 +41,8 @@
          Safari offer to save it to your Keychain, so it's there again after you
          install this to your Home Screen). If scanning isn't possible, enter the
          MQTT username and password shown there instead.</p>
+      <p class="hint">Does your phone suggest a saved login? Choose the one from the QR code. Your own login for the
+         competition software, such as "admin", doesn't work here.</p>
       <form id="pair-form">
         <input id="pair-username" name="username" placeholder="MQTT username" autocomplete="username">
         <input id="pair-password" name="password" type="password" placeholder="MQTT password" autocomplete="current-password">
@@ -74,6 +76,16 @@
         <span id="conn-badge" class="badge">–</span>
         <button id="theme-toggle" class="ghost">&#9789;</button>
         <button id="change-piste-button" class="ghost">Change piste</button>
+      </div>
+      <div id="refused" hidden>
+        <p class="error" id="refused-text"></p>
+        <button id="pair-again-button" type="button">Pair again</button>
+      </div>
+      <div id="unreachable" hidden>
+        <p class="error">No connection with the broker yet. Is this device on the right network, and does it trust the
+          certificate of the server? <a class="ca-link" target="_blank" rel="noopener">Install the certificate</a></p>
+        <p class="error" id="ios-trust" hidden>On an iPhone or iPad, installing is not enough. Also go to Settings → General →
+          About → Certificate Trust Settings, and switch the certificate on.</p>
       </div>
       <div id="match-info"></div>
       <div id="slot-info" class="slot-info"></div>
