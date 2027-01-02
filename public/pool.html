@@ -1,93 +1,91 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark"><!-- always dark: the colours below are made for that -->
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Atlas — Pool</title>
   <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-init.js"></script>
   <style>
-    body{background:var(--brand-dark-bg);color:#fff;font-family:Arial,sans-serif}
-    header{background:var(--brand-dark-header);padding:.6rem 1.5rem;display:flex;align-items:center;gap:1rem}
-    header a{color:var(--clr-nav-link);text-decoration:none;font-size:.9rem}
-    .pool-header{padding:1rem 1.5rem;background:var(--brand-dark-panel);display:flex;gap:2rem;align-items:center;flex-wrap:wrap}
-    .pool-header h2{margin:0;font-size:1.2rem}
-    .meta{font-size:.82rem;color:var(--clr-text-muted)}
-    .section-label{padding:.6rem 1.5rem .3rem;font-size:.72rem;font-weight:700;text-transform:uppercase;
-                   letter-spacing:.07em;color:var(--clr-text-muted)}
+    .meta{font-size:.85rem;color:var(--clr-text-muted)}
 
     /* ── Matrix ──────────────────────────────────────────────────────────── */
-    .matrix-wrap{overflow-x:auto;padding:0 1.5rem 1rem}
-    .mtx{border-collapse:collapse;font-size:1rem;white-space:nowrap}
-    .mtx th,.mtx td{border:1px solid #2a3a5e;padding:.45rem .65rem;text-align:center}
-    .mtx thead th{background:var(--brand-dark-header);color:var(--clr-nav-link);font-weight:600;font-size:.85rem}
-    .mtx .td-name{text-align:left;padding-left:.75rem;min-width:11rem;color:var(--clr-text-muted)}
-    .mtx .td-num{color:var(--clr-nav-link);font-weight:600;min-width:2rem}
-    .mtx .td-diag{background:#0a0a1a}
-    .mtx .td-won{color:#4cde80;font-weight:700;font-size:1.05rem}
+    .matrix-wrap{overflow-x:auto}
+    .mtx{border-collapse:collapse;white-space:nowrap;width:auto;margin:0}
+    .mtx th,.mtx td{border:1px solid var(--clr-border);padding:.45rem .65rem;text-align:center}
+    .mtx th{font-weight:600;font-size:.85rem}
+    .mtx .td-name{text-align:left;min-width:11rem}
+    .mtx .td-num{font-weight:600;min-width:2rem}
+    .mtx .td-diag{background:var(--clr-border)}
+    .mtx .td-won{color:var(--clr-success);font-weight:700}
     .mtx .td-lost{color:var(--clr-text-muted)}
-    .mtx .td-empty{color:var(--clr-text-muted)}
-    .mtx .td-stat{color:var(--clr-nav-link);min-width:2.8rem}
-    .mtx .td-ind-pos{color:#4cde80}
-    .mtx .td-ind-neg{color:#e74c3c}
-    .mtx .td-rank{font-weight:700;color:#fff;min-width:2.4rem}
+    .mtx .td-stat{min-width:2.8rem}
+    .mtx .td-ind-pos{color:var(--clr-success)}
+    .mtx .td-ind-neg{color:var(--clr-danger)}
+    .mtx .td-rank{font-weight:700;min-width:2.4rem}
     /* toggle button in section header */
-    .section-toggle{display:flex;align-items:center;gap:.5rem;padding:.5rem 1.5rem .3rem;
-                    cursor:pointer;user-select:none;border:none;background:none;color:var(--clr-text-muted);
-                    font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;width:100%}
-    .section-toggle:hover{color:var(--clr-nav-link)}
+    .section-toggle{display:flex;align-items:center;gap:.5rem;padding:0;border:none;background:none;
+                    color:var(--clr-text);font-size:1.1rem;font-weight:700;width:100%;text-align:left}
+    .section-toggle:hover{background:none;color:var(--clr-brand)}
+    .section-toggle + div{margin-top:1rem}
     .toggle-arrow{font-size:.9rem;transition:transform .2s;display:inline-block}
     .toggle-arrow.open{transform:rotate(90deg)}
 
     /* ── Scoresheet ──────────────────────────────────────────────────────── */
-    .scoresheet{padding:0 1.5rem 1rem}
-    .bout-row{background:var(--clr-surface);color:var(--clr-text);border-radius:6px;margin-bottom:.6rem;display:flex;
-              align-items:center;gap:.5rem;padding:.5rem .75rem;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+    .bout-row{border:1px solid var(--clr-border);border-radius:6px;margin-bottom:.5rem;display:flex;
+              align-items:center;gap:.5rem;padding:.5rem .75rem}
     .bout-row.finished{background:var(--clr-th-bg)}
-    .bout-row.active{background:var(--clr-warn-bg);border-left:3px solid #e67e22}
+    .bout-row.active{background:var(--clr-warn-bg);border-color:var(--clr-warn-border)}
     .bout-num{font-size:.75rem;color:var(--clr-text-muted);width:1.8rem;text-align:center;flex-shrink:0}
     .fencer-name{flex:1;font-size:.92rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fencer-name.winner{color:var(--clr-success)}
     .score-input{width:2.8rem;height:2.4rem;text-align:center;font-size:1.1rem;font-weight:700;
                  border:2px solid var(--clr-btn-border);border-radius:5px;background:var(--clr-surface);color:var(--clr-text)}
     .score-input:focus{outline:none;border-color:var(--clr-brand)}
-    .separator{font-size:1rem;color:var(--clr-text-muted);padding:0 .2rem}
-    .btn-undo{background:#e74c3c;color:#fff;border:none;border-radius:4px;padding:.3rem .6rem;
-              cursor:pointer;font-size:.78rem;flex-shrink:0}
-    .btn-undo:hover{background:var(--clr-danger)}
+    .separator{color:var(--clr-text-muted);padding:0 .2rem}
+    .bout-row button{padding:.3rem .6rem;font-size:.85rem;flex-shrink:0}
     .tie-picker{font-size:.78rem;background:var(--clr-warn-bg);color:var(--clr-warn-text);border-radius:4px;padding:.2rem .4rem}
     .tie-picker select{border:none;background:transparent;color:inherit;font-size:.78rem;cursor:pointer}
-    .progress{padding:.5rem 1.5rem;font-size:.85rem;color:var(--clr-nav-link)}
+    @media (max-width:700px){
+      .bout-row{flex-wrap:wrap}
+      .fencer-name{flex:1 1 30%}
+      .tie-picker{flex-basis:100%}
+    }
   </style>
 <script src="/js/session-end.js"></script>
 </head>
 <body x-data="app()" x-init="init()">
-<header>
-  <strong>Atlas</strong>
-  <a :href="pool?'/phase.html?id='+pool.phase_id:'#'">← Phase overview</a>
-  <span style="color:var(--clr-nav-link);margin-left:auto"
-        x-text="pool?'Pool '+pool.pool_number+' | '+(pool.strip_name||'No strip'):''"></span>
-</header>
-
-<div class="pool-header" x-show="pool">
-  <div>
-    <h2 x-text="'Pool ' + (pool?.pool_number||'')"></h2>
-    <div class="meta">
-      <span x-show="pool?.strip_name">📍 <span x-text="pool?.strip_name"></span> &nbsp;</span>
-      <span x-show="pool?.ref_last">👤 <span x-text="(pool?.ref_first||'')+' '+(pool?.ref_last||'')"></span></span>
-    </div>
+<header x-data="navApp()" x-init="initNav()">
+  <a href="/index.html"><strong>Atlas</strong></a>
+  <template x-for="comp in activeComps" :key="comp.id">
+    <a :href="phaseLink(comp)" x-text="compLabel(comp)"
+       class="nav-comp-link"></a>
+  </template>
+  <div class="nav-right">
+    <a href="/tournaments.html">Events</a>
+    <a href="/strips.html">Strips</a>
+    <a href="/opp2.html">Schedule</a>
+    <a href="/referee-schedule.html">Referees</a>
+    <a href="/people.html">People</a>
+    <a href="/clubs.html">Clubs</a>
+    <a href="/admin.html">Admin</a>
   </div>
-  <div style="margin-left:auto;font-size:.9rem">
-    <span x-text="bouts.filter(b=>b.status==='finished').length"></span>
-    /
-    <span x-text="bouts.length"></span>
-    bouts complete
+</header>
+<main class="layout-data">
+  <div class="notice-bar" :class="notice.error?'notice-err':'notice-ok'" x-show="notice.text" x-text="notice.text"></div>
+
+<div class="card" x-show="pool">
+  <div style="display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap">
+    <h2 style="margin:0" x-text="'Pool ' + (pool?.pool_number||'')"></h2>
+    <span class="meta" x-text="pool?.strip_name ? 'Piste '+pool.strip_name : 'No piste'"></span>
+    <span class="meta" x-show="pool?.ref_last" x-text="'Referee: '+(pool?.ref_first||'')+' '+(pool?.ref_last||'')"></span>
+    <span class="meta" x-text="bouts.filter(b=>b.status==='finished').length+' / '+bouts.length+' bouts complete'"></span>
+    <a class="meta" :href="'/phase.html?id='+(pool?.phase_id||'')">← Back to pool phase</a>
   </div>
 </div>
 
-<div class="progress" x-show="notice.text" :style="notice.error?'color:#e74c3c':''" x-text="notice.text"></div>
-
 <!-- ── Pool matrix ─────────────────────────────────────────────────────── -->
-<div x-show="pool" x-data="{ open: localStorage.getItem('pool-matrix-open') !== '0' }">
+<div class="card" x-show="pool" x-data="{ open: localStorage.getItem('pool-matrix-open') !== '0' }">
   <button class="section-toggle" @click="open=!open; localStorage.setItem('pool-matrix-open', open?'1':'0')">
     <span class="toggle-arrow" :class="open?'open':''">▶</span>
     Results matrix
@@ -132,13 +130,13 @@
 </div>
 
 <!-- ── Scoresheet ─────────────────────────────────────────────────────── -->
-<div x-show="pool" x-data="{ open: localStorage.getItem('pool-sheet-open') !== '0' }">
+<div class="card" x-show="pool" x-data="{ open: localStorage.getItem('pool-sheet-open') !== '0' }">
   <button class="section-toggle" @click="open=!open; localStorage.setItem('pool-sheet-open', open?'1':'0')">
     <span class="toggle-arrow" :class="open?'open':''">▶</span>
     Scoresheet
   </button>
   <div x-show="open" x-transition.duration.150ms>
-  <div class="scoresheet">
+  <div>
     <template x-for="bout in bouts" :key="bout.id">
       <div class="bout-row" :class="bout.status">
         <span class="bout-num" x-text="bout.bout_order"></span>
@@ -178,15 +176,17 @@
         </span>
 
         <button @click="openCards(bout)" title="Add, change or withdraw a card">Cards</button>
-        <button class="btn-undo" @click="swapSides(bout)" x-show="bout.status !== 'finished'"
+        <button @click="swapSides(bout)" x-show="bout.status !== 'finished'"
                 title="Swap which side each fencer is on (FIE t.22)">⇄</button>
-        <button class="btn-undo" @click="undo(bout)" title="Undo last score entry">↩</button>
+        <button @click="undo(bout)" title="Undo last score entry">↩</button>
       </div>
     </template>
   </div>
   </div>
 </div>
 
+</main>
+<script src="/js/nav.js"></script>
 <script src="/js/card-editor.js"></script>
 <script>
 function app() {

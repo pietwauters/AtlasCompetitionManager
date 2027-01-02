@@ -6,83 +6,32 @@
   <title>Atlas — Login</title>
   <link rel="icon" type="image/svg+xml" href="/img/atlas-favicon.svg">
   <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-init.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, sans-serif;
-      background: var(--brand-dark-bg);
-      color: var(--clr-text-muted);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .card {
-      background: var(--brand-dark-panel);
-      border: 1px solid var(--brand-dark-border);
-      border-radius: 12px;
-      padding: 2.5rem 2rem;
-      width: 100%;
-      max-width: 360px;
-      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
-    }
-    .login-logo-wrap { background: var(--clr-surface); border-radius: 6px; padding: 6px 14px; display: inline-block; margin-bottom: 1.25rem; }
-    .login-logo { height: 3rem; display: block; }
-    .subtitle { color: var(--clr-text-muted); font-size: 0.9rem; margin-bottom: 2rem; }
-    label { display: block; font-size: 0.85rem; color: var(--clr-text-muted); margin-bottom: 0.3rem; margin-top: 1.2rem; }
-    input {
-      width: 100%;
-      padding: 0.75rem 1rem;
-      background: var(--brand-dark-border);
-      border: 1px solid var(--brand-dark-border-strong);
-      border-radius: 8px;
-      color: var(--clr-text-muted);
-      font-size: 1rem;
-      outline: none;
-    }
-    input:focus { border-color: var(--brand-dark-accent); }
-    input[type=password] { letter-spacing: 0.3em; font-size: 1.4rem; }
-    .hint { font-size: 0.78rem; color: var(--clr-text-muted); margin-top: 0.3rem; }
-    button {
-      width: 100%;
-      margin-top: 2rem;
-      padding: 0.85rem;
-      background: var(--brand-dark-accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: var(--brand-dark-accent-hover); }
-    button:disabled { background: var(--clr-th-bg); cursor: default; }
-    .error {
-      margin-top: 1rem;
-      padding: 0.75rem 1rem;
-      background: rgba(233,69,96,0.15);
-      border: 1px solid var(--brand-dark-accent);
-      border-radius: 8px;
-      font-size: 0.9rem;
-      color: var(--brand-dark-accent);
-      display: none;
-    }
-    .qr-hint {
-      text-align: center;
-      margin-top: 1.5rem;
-      font-size: 0.8rem;
-      color: var(--clr-text-muted);
-    }
+    body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .card { width: 100%; max-width: 360px; margin: 0; }
+    .subtitle, .hint, .qr-hint { color: var(--clr-text-muted); }
+    .subtitle { font-size: .9rem; margin: 0 0 1.5rem; }
+    label { display: block; font-size: .85rem; margin: 1.2rem 0 .3rem; }
+    input { width: 100%; }
+    input[type=password] { letter-spacing: .3em; }
+    button.primary { width: 100%; margin-top: 2rem; padding: .85rem; font-size: 1rem; font-weight: 600; }
+    .notice-bar { display: none; margin: 1rem 0 0; }
+    .logo { background: #fff; border-radius: 6px; padding: 6px 14px; display: inline-block; margin-bottom: 1.25rem; } /* theme-ok: the logo is made for white, as in the menu */
+    .logo img { height: 3rem; display: block; }
+    a { color: var(--clr-brand); }
+    .hint { font-size: .78rem; margin: .3rem 0 0; }
+    .qr-hint { text-align: center; margin: 1.5rem 0 0; font-size: .8rem; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="login-logo-wrap">
-      <img src="/img/atlas-logo.svg" alt="Atlas" class="login-logo">
+    <div class="logo">
+      <img src="/img/atlas-logo.svg" alt="Atlas">
     </div>
     <p class="subtitle">Competition Manager — Sign in</p>
 
-    <div class="error" id="open-warning">
+    <div class="notice-bar notice-err" id="open-warning">
       Others on this network can read the PIN that you type here, because this server has no certificate yet.
       The administrator can solve that on the server: run <code>./scripts/generate-tls-cert.sh</code>, then restart Atlas.
     </div>
@@ -95,8 +44,8 @@
     <input id="pin" type="password" inputmode="numeric" pattern="\d*" maxlength="12"
            autocomplete="current-password" placeholder="••••••">
 
-    <button id="btn" onclick="doLogin()">Sign in</button>
-    <div class="error" id="err"></div>
+    <button class="primary" id="btn" onclick="doLogin()">Sign in</button>
+    <div class="notice-bar notice-err" id="err"></div>
 
     <p class="qr-hint">No PIN? Look at the <a href="/results.html">results</a>, the
       <a href="/kiosk-fencers.html">fencer schedule</a> or the <a href="/kiosk-officials.html">officials' schedule</a>.</p>

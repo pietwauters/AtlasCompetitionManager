@@ -5,62 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Atlas — Change PIN</title>
   <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-init.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, sans-serif;
-      background: var(--brand-dark-bg);
-      color: var(--clr-text-muted);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .card {
-      background: var(--brand-dark-panel);
-      border: 1px solid var(--brand-dark-border);
-      border-radius: 12px;
-      padding: 2.5rem 2rem;
-      width: 100%;
-      max-width: 360px;
-    }
-    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; color: var(--brand-dark-accent); }
-    .subtitle { color: var(--clr-text-muted); font-size: 0.9rem; margin-bottom: 2rem; }
-    label { display: block; font-size: 0.85rem; color: var(--clr-text-muted); margin-bottom: 0.3rem; margin-top: 1.2rem; }
-    input {
-      width: 100%;
-      padding: 0.75rem 1rem;
-      background: var(--brand-dark-border);
-      border: 1px solid var(--brand-dark-border-strong);
-      border-radius: 8px;
-      color: var(--clr-text-muted);
-      font-size: 1.4rem;
-      letter-spacing: 0.3em;
-      outline: none;
-    }
-    input:focus { border-color: var(--brand-dark-accent); }
-    button {
-      width: 100%;
-      margin-top: 2rem;
-      padding: 0.85rem;
-      background: var(--brand-dark-accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: var(--brand-dark-accent-hover); }
-    .error, .success {
-      margin-top: 1rem;
-      padding: 0.75rem 1rem;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      display: none;
-    }
-    .error   { background: rgba(233,69,96,0.15); border: 1px solid var(--brand-dark-accent); color: var(--brand-dark-accent); }
-    .success { background: rgba(40,167,69,0.15);  border: 1px solid #28a745; color: #28a745; }
+    body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .card { width: 100%; max-width: 360px; margin: 0; }
+    .subtitle, .hint, .qr-hint { color: var(--clr-text-muted); }
+    .subtitle { font-size: .9rem; margin: 0 0 1.5rem; }
+    label { display: block; font-size: .85rem; margin: 1.2rem 0 .3rem; }
+    input { width: 100%; }
+    input[type=password] { letter-spacing: .3em; }
+    button.primary { width: 100%; margin-top: 2rem; padding: .85rem; font-size: 1rem; font-weight: 600; }
+    .notice-bar { display: none; margin: 1rem 0 0; }
+    h1 { font-size: 1.4rem; margin-bottom: .25rem; }
   </style>
 <script src="/js/session-end.js"></script>
 </head>
@@ -78,9 +34,9 @@
     <label for="confirm">Confirm new PIN</label>
     <input id="confirm" type="password" inputmode="numeric" pattern="\d*" maxlength="12" placeholder="••••••">
 
-    <button onclick="changePin()">Set new PIN</button>
-    <div class="error"   id="err"></div>
-    <div class="success" id="ok">PIN changed. Redirecting…</div>
+    <button class="primary" onclick="changePin()">Set new PIN</button>
+    <div class="notice-bar notice-err" id="err"></div>
+    <div class="notice-bar notice-ok" id="ok">PIN changed. Redirecting…</div>
   </div>
 
   <script>

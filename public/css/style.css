@@ -64,20 +64,6 @@
   --clr-nav-bg:        #1a1a2e;
   --clr-nav-link:      #aad4f5;
   --clr-nav-comp:      #c8e6ff;
-
-  /* Fixed-dark family: login.html, change-pin.html, pool.html. Deliberately
-     NOT theme-aware — these pages don't follow the light/dark toggle at all
-     (a branded auth screen and a live-display pool matrix), so these values
-     stay constant regardless of --clr-* above. Declared once here (not
-     repeated in the dark-mode/[data-theme] blocks below) since a value not
-     redeclared in those blocks simply falls through to this one. */
-  --brand-dark-bg:            #1a1a2e;
-  --brand-dark-panel:         #16213e;
-  --brand-dark-header:        #0d0d1f;
-  --brand-dark-border:        #0f3460;
-  --brand-dark-border-strong: #1a4a7a;
-  --brand-dark-accent:        #e94560;
-  --brand-dark-accent-hover:  #c73652;
 }
 
 @media (prefers-color-scheme: dark) {
