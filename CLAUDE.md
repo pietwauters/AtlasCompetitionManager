@@ -550,6 +550,14 @@ and **embedded** (default: inside Atlas, data in `data/`). Rules:
 - Service mode runs a copy: after a new release in `package.json`, run `npm ci` and `sudo bash
   scripts/install-authenticator-service.sh --update` (`sudo update.sh` does it too).
 
+### Certificates that don't expire unnoticed (`docs/authenticator-certificate-renewal-design.md`)
+Needs authenticator 1.2.0. Devices get 3 years (then pair again), a new CA 20. As a service,
+`openpiste-authenticator renew` (systemd timer, daily and 3 minutes after every start) renews the
+certificates of Atlas and the broker 60 days ahead; embedded that stays by hand, with a warning.
+Rules: a renewal never revokes the old certificate; Atlas reads its files again at every reconnect
+(`lib/opp2Transport.js`) and for https every hour (`server.js`). Mosquitto's port 9002 only takes a
+new certificate at a restart.
+
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
 Two, both in Node only (a venue may have no internet to install a program):
 - **Atlas:** `services/backup.js` (admin page, `scripts/backup-atlas.js`,

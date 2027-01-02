@@ -52,16 +52,20 @@ isn't worth it now. It can always be added later.
 **Who does it.** The new files have to be placed in folders of the broker and of the competition software.
 The authenticator itself isn't allowed to do that, and should stay that way. So the system does it: a
 daily task (a systemd timer on Linux) runs `openpiste-authenticator renew`, also shortly after every
-start. Usually it finds nothing to do. On Windows, the same command can be run by the Task Scheduler
+start. Usually it finds nothing to do. If a certificate still isn't renewed 30 days before its date, the
+pairing page and Atlas show a warning. On Windows, the same command can be run by the Task Scheduler
 (step 7).
 
 **Nobody is disconnected.** The broker reads its new certificate without restarting, and existing
-connections stay.
+connections stay. There is one exception, found while building: Mosquitto's port for phones and tablets
+(9002) keeps its old certificate until the broker starts again. Normally that happens by itself, because
+there are 60 days for it. If the old certificate has expired, phones and tablets can't connect any more,
+and then the task does restart the broker. Every piste is then disconnected for a few seconds.
 
 **The competition software** gets its new files in its own folder. Two rules make that safe:
 - The old certificate is **not** withdrawn but simply expires. So it doesn't matter when the software
   reads the new one: it has 60 days.
-- Atlas reads its files again at every new connection, and for `https` once a day. Other software that only
+- Atlas reads its files again at every new connection, and for `https` every hour. Other software that only
   reads them when it starts is fine too, as long as it is restarted once in those 60 days.
 
 **Competition software on another machine.** The authenticator can't place files there. The pairing page
@@ -96,7 +100,7 @@ On a temporary Mosquitto, 2027-01-02:
 | Situation | Result |
 |---|---|
 | the broker starts with an expired certificate | it runs, but a device that checks dates refuses it |
-| the broker gets a new certificate, and reloads | devices can connect again |
+| the broker gets a new certificate, and reloads | devices can connect again; phones and tablets get the old one until a restart |
 | a device whose own certificate has expired | the broker refuses it |
 | renewed CA at the broker, old CA at the device | accepted |
 | renewed CA at both, device certificate from before | accepted |
