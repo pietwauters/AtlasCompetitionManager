@@ -20,7 +20,7 @@ console.log(`[authenticator] mode: ${AuthenticatorLink.mode}`);
 if (AuthenticatorLink.embedded) AuthenticatorLink.embedded.CrlRenewal.start(); // the service does it itself
 else require('./services/backup').clearOldSecrets();
 const _brokerUrl = Settings.get('opp2_broker_url');
-if (_brokerUrl) {
+if (_brokerUrl && Settings.get('opp2_enabled') === '1') { // 0: an operator pressed Disconnect
   OPP2.connect(_brokerUrl)
     .then(() => console.log('[OPP2] Auto-connected on startup'))
     .catch(e => console.error('[OPP2] Auto-connect failed:', e.message));
