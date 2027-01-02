@@ -556,7 +556,8 @@ Needs authenticator 1.2.0. Devices get 3 years (then pair again), a new CA 20. A
 certificates of Atlas and the broker 60 days ahead; embedded that stays by hand, with a warning.
 Rules: a renewal never revokes the old certificate; Atlas reads its files again at every reconnect
 (`lib/opp2Transport.js`) and for https every hour (`server.js`). Mosquitto's port 9002 only takes a
-new certificate at a restart.
+new certificate at a restart. `renew-ca` gives the CA a new certificate with the same key and exactly
+the same name: nothing has to be paired again, but its fingerprint changes.
 
 ### Backups — built 2026-12-28 (`docs/authenticator-step5-design.md`)
 Two, both in Node only (a venue may have no internet to install a program):

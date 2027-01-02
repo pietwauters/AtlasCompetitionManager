@@ -93,6 +93,10 @@ which is why it isn't automatic:
 - Tablets and browsers have to install the new CA certificate once, before the old one expires. The ESP32
   scoring device doesn't look at dates, so nothing changes for it.
 
+The new certificate keeps the exact name of the old one: on older installations the CA is called "Atlas Local
+CA", and with another name every device would be refused. Before anything changes, the command checks that every
+certificate in use would still be accepted. With more than five years left it does nothing.
+
 ## 6. What was tried
 
 On a temporary Mosquitto, 2027-01-02:
